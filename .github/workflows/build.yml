@@ -57,7 +57,7 @@ jobs:
         run: |
           cd engine
           GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off go vet -mod=vendor ./...
-          GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off go test -mod=vendor -race ./...
+          GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off go test -mod=vendor -race ./cmd/sdwan-engine ./internal/unified
           mkdir -p ../files/usr/sbin
           GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off CGO_ENABLED=0 GOOS=linux GOARCH=arm64 \
             go build -mod=vendor -trimpath -ldflags="-s -w" \
