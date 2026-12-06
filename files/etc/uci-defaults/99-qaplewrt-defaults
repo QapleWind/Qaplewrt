@@ -44,4 +44,19 @@ if uci -q get prometheus-node-exporter-lua.main >/dev/null 2>&1; then
 	uci commit prometheus-node-exporter-lua
 fi
 
+# Allow routed LAN subnets to query dnsmasq, and default DoH upstreams to AliDNS / DNSPod
+if uci -q get dhcp.@dnsmasq[0] >/dev/null 2>&1; then
+	uci set dhcp.@dnsmasq[0].localservice='0'
+	uci commit dhcp
+fi
+
+if uci -q get https-dns-proxy.config >/dev/null 2>&1; then
+	uci set https-dns-proxy.config.force_dns='0'
+	uci -q set https-dns-proxy.@https-dns-proxy[0].bootstrap_dns='223.5.5.5,223.6.6.6'
+	uci -q set https-dns-proxy.@https-dns-proxy[0].resolver_url='https://dns.alidns.com/dns-query'
+	uci -q set https-dns-proxy.@https-dns-proxy[1].bootstrap_dns='119.29.29.29,119.28.28.28'
+	uci -q set https-dns-proxy.@https-dns-proxy[1].resolver_url='https://doh.pub/dns-query'
+	uci commit https-dns-proxy
+fi
+
 exit 0
