@@ -1,0 +1,6 @@
+{"action":"publish","id":"example-v1","expected_generation":0}
+{"action":"confirm","id":"example-v1"}
+{"action":"reloadsets","expected_generation":1}
+{"action":"stop","expected_generation":2}
+{"action":"start","expected_generation":3}
+{"action":"status"}

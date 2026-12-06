@@ -1,0 +1,22 @@
+HPC_PERSIST_DISK=ext4
+HPC_OPENWRT_INIT_READY
+procd: - early -
+procd: - ubus -
+procd: - init -
+DISTRIB_ID='OpenWrt'
+DISTRIB_RELEASE='24.10.7'
+DISTRIB_REVISION='r29197-ab4c7d6af7'
+DISTRIB_TARGET='armsr/armv8'
+DISTRIB_ARCH='aarch64_generic'
+DISTRIB_DESCRIPTION='OpenWrt 24.10.7 r29197-ab4c7d6af7'
+DISTRIB_TAINTS=''
+PID1=procd
+6.12.112-0-virt
+nftables v1.1.3 (Commodore Bullmoose #4)
+ip utility, iproute2-6.15.0
+=== RUN   TestPersistentDiskAcrossBoot
+    persistent_linux_test.go:333: persistent disk retained overdue intent; old boot refused without writes
+--- PASS: TestPersistentDiskAcrossBoot (0.00s)
+PASS
+HPC_OPENWRT_TEST_EXIT=0
+[    1.871143] reboot: Power down

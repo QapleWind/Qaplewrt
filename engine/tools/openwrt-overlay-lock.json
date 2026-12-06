@@ -1,0 +1,25 @@
+{
+  "schema": "dwsplit.openwrt-isolated-overlay/v1alpha1",
+  "files": [
+    {
+      "path": "etc/config/dwsplit_hpc",
+      "sha256": "ff30eebd603d13a3691fed3e31b0dc5b7bce8fbe26cec6c89639b4cb500ae8ed"
+    },
+    {
+      "path": "etc/hotplug.d/iface/95-dwsplit",
+      "sha256": "2fb78864e4d13f82623dd359da6c037f71d37df4f3465d394db43c13e0251994"
+    },
+    {
+      "path": "etc/init.d/dwsplit",
+      "sha256": "42c1dced89a2e615172fc4bd4b07da1c87d456ca394d3417858090f424b6ffa5"
+    },
+    {
+      "path": "etc/init.d/dwsplit-watchdog",
+      "sha256": "20785f8665a81160ee47dd6d55842d3b7f22815de538a40d60cf4d582601438f"
+    },
+    {
+      "path": "usr/libexec/dwsplit-hpc-common.sh",
+      "sha256": "7ed82bcee3fc11c57a00b05a8dfcd22e73bf94c2734be068022de25355991ca8"
+    }
+  ]
+}

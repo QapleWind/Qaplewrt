@@ -1,0 +1,185 @@
+# 文档第 10.2 节原始离线草稿；所有未知字段保持空值。
+api_version: hpc/v1alpha1
+kind: PolicyBundle
+metadata:
+  name: homelab-demo
+  version: demo-v1
+  lifecycle: draft
+  illustrative_only: true
+
+controller:
+  mode: offline
+  read_only: true
+  publishing:
+    enabled: false
+    auto_apply: false
+    confirmation_timeout_seconds: 60
+  state:
+    history_limit: 20
+  dns_observation:
+    enabled: false
+    queue_limit: 10000
+    raw_retention_days: 7
+
+nodes:
+  - id: qhora-edge
+    role: edge
+    backend: nftables_native_candidate
+    enabled_for_apply: false
+    management_address: null
+    capability_digest: null
+    expected_firewall_backend: null
+    lan_transit_interfaces: []
+
+source_scopes:
+  - id: all-managed
+    vlan_ids: [46, 87, 159, 1001]
+  - id: vlan46
+    vlan_ids: [46]
+    ipv4_cidrs: []
+    ipv6_cidrs: []
+  - id: vlan87
+    vlan_ids: [87]
+    ipv4_cidrs: []
+    ipv6_cidrs: []
+  - id: vlan159
+    vlan_ids: [159]
+    ipv4_cidrs: []
+    ipv6_cidrs: []
+  - id: vlan1001
+    vlan_ids: [1001]
+    ipv4_cidrs: []
+    ipv6_cidrs: []
+
+dns:
+  mode: qhora_dnsmasq_then_agh_candidate
+  front_resolver_node: qhora-edge
+  front_listen_addresses: []
+  agh_upstreams: []
+  nftset_owner: qhora-edge
+  event_adapter: disabled
+  client_identity_source: direct_dns_ingress_if_verified
+  ttl_strategy: requires_target_version_validation
+  fallback_mode: requires_explicit_choice
+
+applications:
+  - id: chatgpt
+    category: ai
+    domains:
+      suffix: [chatgpt.com, openai.com]
+      exact: []
+      exclude: []
+    ipv4_cidrs: []
+    ipv6_cidrs: []
+    asns: []
+    source: manually_reviewed_example
+    coverage: incomplete_example
+  - id: youtube
+    category: video
+    domains:
+      suffix: [youtube.com, googlevideo.com]
+      exact: []
+      exclude: []
+    source: manually_reviewed_example
+    coverage: incomplete_example
+
+underlays:
+  - id: wan-telecom
+    interface: null
+    route_owner: existing_configuration
+  - id: wan-unicom
+    interface: null
+    route_owner: existing_configuration
+
+egresses:
+  - id: existing-domestic
+    type: delegated
+    adapter: dwsplit
+    node: qhora-edge
+    ownership: existing_configuration
+  - id: existing-default
+    type: legacy_default
+    node: qhora-edge
+    ownership: existing_configuration
+  - id: us-wg-01
+    type: wireguard
+    node: qhora-edge
+    enabled: false
+    interface: null
+    endpoint_secret_ref: null
+    underlay: wan-telecom
+    region_label: US
+  - id: us-wg-02
+    type: wireguard
+    node: qhora-edge
+    enabled: false
+    interface: null
+    endpoint_secret_ref: null
+    underlay: wan-unicom
+    region_label: US
+
+egress_groups:
+  - id: domestic
+    selector: delegate_dwsplit
+    members: [existing-domestic]
+    fail_action: preserve_existing_behavior
+  - id: legacy-default
+    selector: fixed
+    members: [existing-default]
+    fail_action: preserve_existing_behavior
+  - id: us-ai
+    selector: priority_failover
+    members:
+      - {egress: us-wg-01, priority: 10}
+      - {egress: us-wg-02, priority: 20}
+    fail_action: block
+    allow_direct_fallback: false
+
+policies:
+  - id: ai-to-us
+    enabled: true
+    priority: 400
+    match:
+      source_scope: all-managed
+      applications: [chatgpt]
+      address_families: [ipv4, ipv6]
+    action:
+      egress_group: us-ai
+    terminal: true
+  - id: default-preserve
+    enabled: true
+    priority: 900
+    match:
+      source_scope: all-managed
+      any_destination: true
+    action:
+      egress_group: legacy-default
+    terminal: true
+
+execution:
+  resource_namespace: hpc
+  resource_lease:
+    verified: false
+    mark_mask: null
+    mark_values: {}
+    route_table_ids: []
+    ip_rule_priority_range: null
+    nft_hook_priority: null
+  dwsplit_contract:
+    implementation_version: null
+    explicit_policy_skip_verified: false
+  conntrack:
+    pin_existing_flows: true
+    global_flush_allowed: false
+  rollout:
+    canary_source_scope: null
+    require_local_rollback: true
+    require_post_apply_verification: true
+
+health:
+  executor: qhora_local_candidate
+  interval_seconds: 5
+  failures_to_down: 3
+  successes_to_up: 5
+  hold_down_seconds: 60
+  probes: []

@@ -1,0 +1,5 @@
+#!/bin/sh
+# Optional netifd fallback trigger (primary sensing uses kernel NETLINK_ROUTE inside sdwan-engine)
+case "$ACTION" in ifup|ifdown|ifupdate) ;; *) exit 0 ;; esac
+[ -S /var/run/sdwan-unified.sock ] && /usr/sbin/sdwan-engine status --sock /var/run/sdwan-unified.sock >/dev/null 2>&1
+exit 0

@@ -1,0 +1,18 @@
+# Built artifacts & local caches
+files/usr/sbin/sdwan-engine
+build/
+out/
+*.bin
+*.img
+*.itb
+*.tar.gz
+*.ipk
+*.apk
+
+# Local secrets & private overrides (never commit)
+.env
+.env.*
+*.key
+*.pem
+files/etc/dropbear/authorized_keys
+files/etc/sdwan-unified/policy.yaml

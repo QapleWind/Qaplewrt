@@ -1,0 +1,27 @@
+/bin/
+/build/
+/.cache/
+
+# Local runtime, credentials, VM images and generated packages
+__pycache__/
+*.py[cod]
+/logs/
+/data/
+/backups/
+/state/
+/drafts/
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.qcow2
+*.ext4
+*.img
+*.iso
+*.tar
+*.tar.gz
+*.zip
+*.ipk
+*.exe
+*.dmg

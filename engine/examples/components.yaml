@@ -1,0 +1,80 @@
+# Pure static IPv4 experiment. Addresses, interfaces and leases are synthetic.
+api_version: hpc/v1alpha1
+kind: PolicyBundle
+metadata: {name: components-lab, version: components-demo-v1, lifecycle: lab, illustrative_only: true}
+controller:
+  mode: offline
+  read_only: true
+  publishing: {enabled: false, auto_apply: false, confirmation_timeout_seconds: 60}
+nodes:
+  - {id: qhora-edge, role: edge, backend: nftables_native_candidate, enabled_for_apply: false}
+source_scopes:
+  - {id: managed, ipv4_cidrs: [192.0.2.0/24]}
+  - {id: exception-client, ipv4_cidrs: [192.0.2.10/32]}
+applications:
+  - id: demo-static-ai
+    ipv4_cidrs: [198.51.100.0/24]
+    source: documentation_ranges_only
+    coverage: incomplete_example
+underlays:
+  - {id: wan-telecom, interface: wan-demo, route_owner: existing_configuration}
+egresses:
+  - {id: existing-default, type: legacy_default, node: qhora-edge, ownership: existing_configuration}
+  - id: us-wg-01
+    type: software
+    node: qhora-edge
+    enabled: true
+    software_node: direct-one
+    endpoint_secret_ref: ""
+    underlay: wan-telecom
+    region_label: US
+    address_families: [ipv4]
+  - id: us-wg-02
+    type: software
+    node: qhora-edge
+    enabled: true
+    software_node: direct-two
+    endpoint_secret_ref: ""
+    underlay: wan-telecom
+    region_label: US
+    address_families: [ipv4]
+egress_groups:
+  - {id: legacy-default, selector: fixed, members: [existing-default], fail_action: preserve_existing_behavior}
+  - id: us-ai
+    selector: priority_failover
+    members: [{egress: us-wg-01, priority: 10}, {egress: us-wg-02, priority: 20}]
+    fail_action: block
+    allow_direct_fallback: false
+policies:
+  - id: exception
+    enabled: true
+    priority: 200
+    match: {source_scope: exception-client, address_families: [ipv4], any_destination: true}
+    action: {egress_group: legacy-default}
+    terminal: true
+  - id: static-ai
+    enabled: true
+    priority: 400
+    match: {source_scope: managed, address_families: [ipv4], applications: [demo-static-ai]}
+    action: {egress_group: us-ai}
+    terminal: true
+  - id: default
+    enabled: true
+    priority: 900
+    match: {source_scope: managed, address_families: [ipv4], any_destination: true}
+    action: {egress_group: legacy-default}
+    terminal: true
+execution:
+  resource_namespace: hpc
+  resource_lease:
+    verified: false
+    mark_mask: 0xff00
+    mark_values: {us-wg-01: 0x100, us-wg-02: 0x200}
+    route_table_ids: [200, 201]
+    ip_rule_priority_range: [10000, 10099]
+    nft_hook_priority: -151
+  dwsplit_contract: {implementation_version: "1.4.4", explicit_policy_skip_verified: false}
+  conntrack: {pin_existing_flows: true, global_flush_allowed: false}
+  rollout: {canary_source_scope: managed, require_local_rollback: true, require_post_apply_verification: true}
+
+management: {"software_nodes": [{"id": "direct-one", "name": "isolated SOCKS one", "protocol": "socks", "server": "127.0.0.1", "port": 19081, "secret_refs": {}}, {"id": "direct-two", "name": "isolated direct two", "protocol": "direct", "server": "", "port": 0, "secret_refs": {}}], "default_group": "legacy-default", "dns_preview": {"profile_id": "uniform-lab", "scope": "uniform", "address_family": "ipv4", "default_action": "domestic_default", "domestic_upstreams": [{"id": "fixture-domestic", "address": "127.0.0.1", "port": 15454, "transport": "tcp", "provenance": "explicit_isolated_fixture"}], "upstream_mode": "load_balance", "service_endpoint": {"id": "sdwan-dns-lab", "address": "127.0.0.1", "port": 1053, "transport": "tcp", "provenance": "explicit_isolated_fixture"}, "managed_routes": [{"id": "ai", "domains": {"exact": [], "suffix": ["ai.example"], "exclude": []}, "source_scope_ids": [], "query_conditions": {"destination_cidrs": [], "asns": [], "regions": []}, "resolver_ref": "sdwan-dns-lab", "business_rule_refs": ["static-ai"]}, {"id": "media", "domains": {"exact": [], "suffix": ["media.example"], "exclude": []}, "source_scope_ids": [], "query_conditions": {"destination_cidrs": [], "asns": [], "regions": []}, "resolver_ref": "sdwan-dns-lab", "business_rule_refs": ["static-ai"]}], "local_namespaces": ["home.arpa", "lan", "local"], "local_records": [{"id": "nas-a", "name": "nas.home.arpa", "type": "A", "value": "192.0.2.10"}, {"id": "nas-ptr", "name": "10.2.0.192.in-addr.arpa", "type": "PTR", "value": "nas.home.arpa."}], "unknown_local_action": "nxdomain", "private_ptr_mode": "local_only", "cache": {"enabled": true, "size_bytes": 4194304, "ttl_policy": "respect_upstream", "serve_stale": false}, "fallback_upstreams": [], "strict_managed_failure": true, "requirements": {"original_client_identity": false, "response_ack": false, "restart_restore": false, "dhcp_lease_binding": false, "dynamic_ip_bindings": false, "shared_ip_distinct_actions": false}, "target_agh_version": "v0.107.79"}}

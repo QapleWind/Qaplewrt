@@ -1,0 +1,286 @@
+{
+  "fixture_version": "sdwan-migration-fixtures/v1",
+  "contract_version": "sdwan-migration/v1",
+  "date": "2026-10-17",
+  "mode": "offline_contract",
+  "read_only": true,
+  "can_apply": false,
+  "runtime_started": false,
+  "source": {
+    "project": "sdwan-egress-gateway",
+    "commit": "b95f65c",
+    "legacy_config_version": 1,
+    "sing_box_version": "1.14.2",
+    "preset_checked": "2026-10-12",
+    "hashes": {
+      "internal/config/config.go": "30dc22fb4e648ad4fe0b74f3dc3e4faea0fabae6e1699f5315f753831eceb5ab",
+      "internal/config/compile.go": "1df5e9a461f547de5262b446817bd87f994773946b27e9ced01ff4a90d407730",
+      "internal/config/wireguard.go": "98f6081b287a2c65ea3c9c40616cacd3219b5a41c7e6d705f276f21b592ccac6",
+      "internal/web/static/app.js": "2a0f2d7aef44d3defb2554930413bd3c3b1fb20c3add476bd25ed90649d5ab6a",
+      "internal/web/static/presets.js": "d3e1c8e6753ab2c0f35e2d2ca67f6caf1f343847eaaf77033f5f4cdec9a9c58d"
+    }
+  },
+  "format_notes": [
+    "Inputs are credential-free projections, not complete legacy Config or executable PolicyBundle objects.",
+    "Context IDs and interfaces are explicitly synthetic; no environment discovery is allowed.",
+    "Expected projections assert a local mapping, not whole-bundle validation or implemented adapter support.",
+    "diagnostic_codes is a required subset; sdwan_* codes are contract requirements, not claims about current HPC implementation.",
+    "retained is a proposed migration envelope outside the strict HPC schema; it must not be silently discarded.",
+    "simulation_vectors and rejection_vectors are independent subcases, not requests to run probes, scripts or import secrets.",
+    "All examples use documentation addresses and example domains. Any-route CIDRs are policy constants, not endpoints.",
+    "No secrets are resolved, no core check or process is run, and no apply/confirm or real-state API is called."
+  ],
+  "cases": [
+    {
+      "id": "suffix-rule-to-application-policy",
+      "input_kind": "legacy_rule_projection",
+      "input": {
+        "rule_index": 0,
+        "legacy_rule": {"name": "文档视频", "kind": "domain_suffix", "values": [".Video.Example.COM.", "cdn.example.com"], "target": "wg-docs"},
+        "context": {"source_scope": "docs-clients", "source_ipv4_cidrs": ["192.0.2.0/24"], "target_group_map": {"wg-docs": "to-wg-docs"}}
+      },
+      "expected": {
+        "disposition": "mapped_projection",
+        "native_hpc_compatible": true,
+        "lossless": true,
+        "can_apply": false,
+        "hpc_projection": {
+          "applications": [{"id": "legacy-rule-0000-app", "category": "imported", "domains": {"exact": [], "suffix": ["video.example.com", "cdn.example.com"], "exclude": []}, "source": "legacy-config-v1", "coverage": "domain_rules_only"}],
+          "policies": [{"id": "legacy-rule-0000", "enabled": true, "priority": 200, "match": {"source_scope": "docs-clients", "applications": ["legacy-rule-0000-app"], "address_families": ["ipv4"]}, "action": {"egress_group": "to-wg-docs"}, "terminal": true}]
+        },
+        "retained": {"ui_labels": {"legacy-rule-0000": "文档视频"}, "rule_order": [0]},
+        "diagnostic_codes": []
+      }
+    },
+    {
+      "id": "child-parent-order-remains-first-match",
+      "input_kind": "legacy_rules_projection",
+      "input": {
+        "legacy_rules": [
+          {"name": "子域优先", "kind": "domain", "values": ["chat.example.com"], "target": "proxy-docs"},
+          {"name": "父域后置", "kind": "domain_suffix", "values": ["example.com"], "target": "other-docs"}
+        ],
+        "context": {"source_scope": "docs-clients", "target_group_map": {"proxy-docs": "docs-primary", "other-docs": "docs-secondary"}}
+      },
+      "expected": {
+        "disposition": "mapped_projection",
+        "native_hpc_compatible": true,
+        "lossless": true,
+        "can_apply": false,
+        "ordered_policy_ids": ["legacy-rule-0000", "legacy-rule-0001"],
+        "priorities": [200, 201],
+        "applications_projection": [
+          {"id": "legacy-rule-0000-app", "domains": {"exact": ["chat.example.com"]}},
+          {"id": "legacy-rule-0001-app", "domains": {"suffix": ["example.com"]}}
+        ],
+        "simulation_vectors": [
+          {"source_ip": "192.0.2.10", "domain": "chat.example.com", "expected_group": "docs-primary", "evidence": "declared_domain_only"},
+          {"source_ip": "192.0.2.10", "domain": "files.example.com", "expected_group": "docs-secondary", "evidence": "declared_domain_only"}
+        ],
+        "must_not": ["sort_by_longest_suffix", "merge_rules_with_different_targets"],
+        "diagnostic_codes": []
+      }
+    },
+    {
+      "id": "source-and-domain-kept-as-one-predicate",
+      "input_kind": "hpc_match_projection",
+      "input": {
+        "source_scope": {"id": "docs-device", "ipv4_cidrs": ["192.0.2.10/32"]},
+        "application": {"id": "docs-ai", "domains": {"suffix": ["ai.example.com"]}},
+        "policy": {"id": "docs-device-ai", "enabled": true, "priority": 250, "match": {"source_scope": "docs-device", "applications": ["docs-ai"], "address_families": ["ipv4"]}, "action": {"egress_group": "docs-ai-group"}, "terminal": true},
+        "context": {"legacy_rule_backend": "single_kind", "dns_path": "agh_ordinary_forwarder", "outbound_tag": "docs-ai-exit"}
+      },
+      "expected": {
+        "disposition": "preview_requires_adapter",
+        "native_hpc_compatible": true,
+        "lossless": false,
+        "can_apply": false,
+        "sing_box_rule_projection": {"type": "logical", "mode": "and", "rules": [{"source_ip_cidr": ["192.0.2.10/32"]}, {"domain_suffix": ["ai.example.com"]}], "action": "route", "outbound": "docs-ai-exit"},
+        "simulation_vectors": [
+          {"source_ip": "192.0.2.10", "domain": "chat.ai.example.com", "matches": true},
+          {"source_ip": "192.0.2.11", "domain": "chat.ai.example.com", "matches": false},
+          {"source_ip": "192.0.2.10", "domain": "other.example.com", "matches": false}
+        ],
+        "must_not": ["emit_two_independent_legacy_rules", "claim_original_dns_source_survives_agh_forwarding", "mark_fragment_core_checked"],
+        "diagnostic_codes": ["sdwan_single_kind_cannot_encode_and", "sdwan_dns_source_context_unavailable"]
+      }
+    },
+    {
+      "id": "application-and-destination-region-not-or",
+      "input_kind": "requested_match_expression",
+      "input": {
+        "requested": {"operator": "and", "applications": ["docs-game"], "destination_regions": ["JP"]},
+        "context": {"source_scope": "docs-clients", "hpc_base_destination_combination": "or"}
+      },
+      "expected": {
+        "disposition": "reject_projection",
+        "native_hpc_compatible": false,
+        "lossless": false,
+        "can_apply": false,
+        "retained": {"requested_match_expression": {"operator": "and", "applications": ["docs-game"], "destination_regions": ["JP"]}},
+        "counterexample": {"application": "docs-game", "destination_region": "US", "required_match": false, "incorrect_flat_or_match": true},
+        "must_not": ["emit_flat_application_plus_regions_as_and"],
+        "diagnostic_codes": ["sdwan_destination_and_unrepresentable"]
+      }
+    },
+    {
+      "id": "proxy-profile-kept-with-secret-reference",
+      "input_kind": "legacy_outbound_projection",
+      "input": {
+        "legacy_outbound": {"id": "ss-docs", "name": "文档代理", "type": "shadowsocks", "server": "198.51.100.20", "port": 443, "method": "chacha20-ietf-poly1305"},
+        "secret_refs": {"credentials": "secret-ref/phase-a/ss-docs"},
+        "context": {"node": "docs-edge", "underlay": "docs-underlay", "secret_resolution": "disabled"}
+      },
+      "expected": {
+        "disposition": "preserved_requires_extension",
+        "native_hpc_compatible": false,
+        "lossless": false,
+        "can_apply": false,
+        "retained": {"protocol_profiles": [{"id": "ss-docs", "protocol": "shadowsocks", "server": "198.51.100.20", "port": 443, "method": "chacha20-ietf-poly1305", "credentials_ref": "secret-ref/phase-a/ss-docs", "underlay": "docs-underlay"}], "ui_labels": {"ss-docs": "文档代理"}},
+        "must_not": ["coerce_to_wireguard", "read_secret_reference", "insert_placeholder_password", "call_legacy_full_config_validate"],
+        "diagnostic_codes": ["sdwan_protocol_type_unrepresented", "sdwan_secret_unresolved"]
+      }
+    },
+    {
+      "id": "wireguard-is-user-space-endpoint-not-kernel-interface",
+      "input_kind": "wireguard_public_metadata_projection",
+      "input": {
+        "id": "wg-docs",
+        "public_metadata": {"addresses": ["192.0.2.2/32"], "dns_display_only": ["198.51.100.53"], "mtu": 1380, "listen_port": 0, "peer_count": 1, "peer": {"endpoint_address": "203.0.113.20", "endpoint_port": 51820, "allowed_ips": ["0.0.0.0/0"], "persistent_keepalive": 25}},
+        "secret_refs": {"endpoint_profile": "secret-ref/phase-a/wg-docs"},
+        "context": {"execution_mode": "sing_box_endpoint", "underlay": "docs-underlay", "kernel_interface": null, "secret_resolution": "disabled"}
+      },
+      "expected": {
+        "disposition": "preserved_requires_adapter",
+        "native_hpc_compatible": false,
+        "lossless": false,
+        "can_apply": false,
+        "retained": {"protocol_profiles": [{"id": "wg-docs", "protocol": "wireguard", "core_section": "endpoints", "system": false, "addresses": ["192.0.2.2/32"], "dns_display_only": ["198.51.100.53"], "mtu": 1380, "listen_port": 0, "endpoint_profile_ref": "secret-ref/phase-a/wg-docs", "underlay": "docs-underlay", "peer": {"endpoint_address": "203.0.113.20", "endpoint_port": 51820, "allowed_ips": ["0.0.0.0/0"], "persistent_keepalive": 25}}]},
+        "rejection_vectors": [
+          {"public_metadata_change": {"shell_hook_names": ["PostUp"]}, "diagnostic_codes": ["sdwan_wg_import_unsupported_field"]},
+          {"public_metadata_change": {"peer_count": 2}, "diagnostic_codes": ["sdwan_wg_single_peer_required"]},
+          {"public_metadata_change": {"duplicate_keys": ["Interface.Address"]}, "diagnostic_codes": ["sdwan_wg_duplicate_field"]}
+        ],
+        "must_not": ["invent_wg0", "run_wg_quick", "set_agh_upstream_from_wg_dns", "invent_private_key", "claim_endpoint_reachable"],
+        "diagnostic_codes": ["sdwan_wireguard_endpoint_not_kernel_interface", "sdwan_secret_unresolved"]
+      }
+    },
+    {
+      "id": "multi-member-manual-group-is-not-fixed-single-member",
+      "input_kind": "legacy_group_projection",
+      "input": {
+        "legacy_group": {"id": "manual-docs", "name": "手动线路", "mode": "manual", "members": ["wg-docs-a", "wg-docs-b"], "selected": "wg-docs-b", "interval_seconds": 30, "timeout_seconds": 5, "failure_threshold": 3, "recovery_threshold": 2, "cooldown_seconds": 60, "targets": ["https://health.example.com/check"]}
+      },
+      "expected": {
+        "disposition": "preserved_requires_extension",
+        "native_hpc_compatible": false,
+        "lossless": false,
+        "can_apply": false,
+        "retained": {"manual_selection": {"manual-docs": "wg-docs-b"}, "group_runtime_options": {"manual-docs": {"mode": "manual", "members": ["wg-docs-a", "wg-docs-b"], "interval_seconds": 30, "timeout_seconds": 5, "failure_threshold": 3, "recovery_threshold": 2, "cooldown_seconds": 60, "targets": ["https://health.example.com/check"]}}, "ui_labels": {"manual-docs": "手动线路"}},
+        "must_not": ["drop_unselected_member", "turn_manual_into_failover", "claim_manual_mode_has_hpc_fresh_health_gate"],
+        "diagnostic_codes": ["sdwan_manual_group_unrepresented", "sdwan_manual_health_semantics_differ"]
+      }
+    },
+    {
+      "id": "wireguard-failover-order-and-synthetic-health",
+      "input_kind": "legacy_group_projection",
+      "input": {
+        "legacy_group": {"id": "failover-docs", "name": "主备示例", "mode": "failover", "members": ["wg-docs-a", "wg-docs-b"], "selected": "wg-docs-b", "interval_seconds": 30, "timeout_seconds": 5, "failure_threshold": 3, "recovery_threshold": 2, "cooldown_seconds": 60, "targets": ["https://health.example.com/check", "https://backup-health.example.com/check"]},
+        "context": {"member_types": {"wg-docs-a": "wireguard", "wg-docs-b": "wireguard"}, "selection_fixture_only": {"enabled": true, "interfaces": {"wg-docs-a": "wg-docs-a", "wg-docs-b": "wg-docs-b"}, "underlay_interface": "wan-docs", "address_families": ["ipv4"]}}
+      },
+      "expected": {
+        "disposition": "mapped_group_with_retained_runtime_options",
+        "native_hpc_compatible": true,
+        "lossless": false,
+        "can_apply": false,
+        "hpc_projection": {"egress_groups": [{"id": "failover-docs", "selector": "priority_failover", "members": [{"egress": "wg-docs-a", "priority": 10}, {"egress": "wg-docs-b", "priority": 20}], "fail_action": "block", "allow_direct_fallback": false}]},
+        "retained": {"group_runtime_options": {"failover-docs": {"interval_seconds": 30, "timeout_seconds": 5, "failure_threshold": 3, "recovery_threshold": 2, "cooldown_seconds": 60, "targets": ["https://health.example.com/check", "https://backup-health.example.com/check"], "success_condition": "any_target_http_2xx_or_3xx", "failure_switch_immediate": true, "cooldown_delays_healthy_promotion_only": true}}},
+        "simulation_vectors": [
+          {"label": "fresh-fabricated-snapshot", "snapshot": {"schema_version": 1, "evaluated_at": "2026-10-17T10:00:20+08:00", "max_age_seconds": 30, "members": [{"egress": "wg-docs-a", "state": "healthy", "observed_at": "2026-10-17T10:00:10+08:00", "reason": "synthetic_fixture"}, {"egress": "wg-docs-b", "state": "healthy", "observed_at": "2026-10-17T10:00:10+08:00", "reason": "synthetic_fixture"}]}, "expected_outcome": "select_egress", "expected_egress": "wg-docs-a"},
+          {"label": "expired-primary-and-unknown-backup", "snapshot": {"schema_version": 1, "evaluated_at": "2026-10-17T10:00:20+08:00", "max_age_seconds": 30, "members": [{"egress": "wg-docs-a", "state": "healthy", "observed_at": "2026-10-17T09:59:00+08:00", "reason": "synthetic_fixture"}, {"egress": "wg-docs-b", "state": "unknown", "observed_at": "2026-10-17T10:00:10+08:00", "reason": "synthetic_fixture"}]}, "expected_outcome": "block", "expected_egress": null},
+          {"label": "future-primary-and-down-backup", "snapshot": {"schema_version": 1, "evaluated_at": "2026-10-17T10:00:20+08:00", "max_age_seconds": 30, "members": [{"egress": "wg-docs-a", "state": "healthy", "observed_at": "2026-10-17T10:01:00+08:00", "reason": "synthetic_fixture"}, {"egress": "wg-docs-b", "state": "down", "observed_at": "2026-10-17T10:00:10+08:00", "reason": "synthetic_fixture"}]}, "expected_outcome": "block", "expected_egress": null},
+          {"label": "missing-snapshot", "snapshot": null, "expected_outcome": "block", "expected_egress": null}
+        ],
+        "must_not": ["use_config_selected_as_failover_health", "probe_example_urls", "display_snapshot_as_live_status", "reset_observed_at_to_current_time"],
+        "diagnostic_codes": ["sdwan_group_probe_options_retained", "sdwan_health_snapshot_not_live"]
+      }
+    },
+    {
+      "id": "exit-country-and-udp-constraints-not-group-name",
+      "input_kind": "proposed_group_constraints",
+      "input": {
+        "group": {"id": "jp-game-docs", "display_name": "日本游戏", "members": ["socks-docs"]},
+        "proposed_constraints": {"allowed_exit_regions": ["JP"], "required_transports": ["udp"], "allow_direct_fallback": false},
+        "member_declarations": [{"id": "socks-docs", "protocol": "socks", "region_label": "US", "region_evidence": "declaration_only", "udp_capability": "unknown"}]
+      },
+      "expected": {
+        "disposition": "reject_selection_preview",
+        "native_hpc_compatible": false,
+        "lossless": false,
+        "can_apply": false,
+        "retained": {"group_constraints": {"jp-game-docs": {"allowed_exit_regions": ["JP"], "required_transports": ["udp"], "allow_direct_fallback": false}}},
+        "eligible_members": [],
+        "must_not": ["infer_jp_from_display_name", "infer_udp_from_socks5_type", "use_destination_regions_as_exit_filter", "auto_add_direct"],
+        "diagnostic_codes": ["sdwan_group_constraints_unrepresented", "sdwan_exit_region_mismatch", "sdwan_transport_capability_unknown"]
+      }
+    },
+    {
+      "id": "direct-and-explicit-block-need-distinct-actions",
+      "input_kind": "legacy_default_and_outbound_projection",
+      "input": {
+        "legacy_outbound": {"id": "direct-docs", "type": "direct", "name": "指定上联直连"},
+        "legacy_default_target": "block",
+        "context": {"underlay": "docs-underlay", "uplink_device": "wan-docs"}
+      },
+      "expected": {
+        "disposition": "preserved_requires_extension",
+        "native_hpc_compatible": false,
+        "lossless": false,
+        "can_apply": false,
+        "retained": {"protocol_profiles": [{"id": "direct-docs", "protocol": "direct", "underlay": "docs-underlay", "uplink_device_intent": "wan-docs"}], "explicit_default_action": {"kind": "block"}},
+        "must_not": ["coerce_direct_to_legacy_default", "coerce_direct_to_delegate_dwsplit", "drop_default_block", "fake_block_with_disabled_wireguard_member", "set_allow_direct_fallback_to_preserve_member"],
+        "diagnostic_codes": ["sdwan_direct_semantics_unrepresented", "sdwan_explicit_block_unrepresented"]
+      }
+    },
+    {
+      "id": "exact-and-excluded-domains-need-backend-capabilities",
+      "input_kind": "hpc_application_projection",
+      "input": {
+        "application": {"id": "docs-service", "domains": {"exact": ["login.example.com"], "suffix": ["example.com"], "exclude": ["private.example.com"]}},
+        "context": {"legacy_rule_backend": "single_kind", "dns_backend": "agh_suffix_forwarding", "query_source": "192.0.2.10"}
+      },
+      "expected": {
+        "disposition": "preview_requires_adapter",
+        "native_hpc_compatible": true,
+        "lossless": false,
+        "can_apply": false,
+        "simulation_vectors": [
+          {"domain": "login.example.com", "domain_evidence_matches": true},
+          {"domain": "files.example.com", "domain_evidence_matches": true},
+          {"domain": "private.example.com", "domain_evidence_matches": false},
+          {"domain": "files.private.example.com", "domain_evidence_matches": false}
+        ],
+        "must_not": ["drop_exclude", "turn_exact_only_predicate_into_suffix", "flatten_into_shared_global_ip_set", "claim_independent_cidr_evidence_is_excluded"],
+        "diagnostic_codes": ["sdwan_legacy_domain_exclude_unrepresentable", "sdwan_dns_domain_predicate_not_equivalent"]
+      }
+    },
+    {
+      "id": "preset-import-adds-catalog-without-activating-policy",
+      "input_kind": "synthetic_preset_projection",
+      "input": {
+        "preset": {"id": "docs-game", "category": "games", "name": "文档游戏", "domains": ["store.game.example.com", "login.game.example.com"], "checked": "2026-10-12", "sources": [{"title": "文档厂商说明", "url": "https://vendor.example.com/network"}], "coverage": "website_login_download_only"},
+        "context": {"activation_requested": false, "actual_catalog_source": "internal/web/static/presets.js", "sample_domains_are_synthetic": true}
+      },
+      "expected": {
+        "disposition": "mapped_catalog_projection",
+        "native_hpc_compatible": true,
+        "lossless": true,
+        "can_apply": false,
+        "hpc_projection": {"applications": [{"id": "docs-game", "category": "games", "domains": {"suffix": ["store.game.example.com", "login.game.example.com"]}, "source": "synthetic_preset_fixture", "coverage": "website_login_download_only"}], "policies": []},
+        "retained": {"preset_provenance": {"docs-game": {"checked": "2026-10-12", "sources": [{"title": "文档厂商说明", "url": "https://vendor.example.com/network"}], "sample_domains_are_synthetic": true}}},
+        "must_not": ["auto_create_game_egress_group", "auto_select_country", "auto_enable_policy", "claim_gameplay_udp_coverage", "download_rule_updates"],
+        "diagnostic_codes": ["sdwan_gameplay_coverage_incomplete"]
+      }
+    }
+  ]
+}

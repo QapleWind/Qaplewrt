@@ -1,0 +1,13 @@
+# A fabricated snapshot replayed at a fixed instant. No probes are performed.
+schema_version: 1
+evaluated_at: "2026-10-16T10:00:20+08:00"
+max_age_seconds: 30
+members:
+  - egress: us-wg-01
+    state: healthy
+    observed_at: "2026-10-16T10:00:10+08:00"
+    reason: synthetic_fixture
+  - egress: us-wg-02
+    state: healthy
+    observed_at: "2026-10-16T10:00:10+08:00"
+    reason: synthetic_fixture

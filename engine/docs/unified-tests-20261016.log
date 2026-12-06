@@ -1,0 +1,73 @@
+Linux (none) 6.12.112-0-virt #1-Alpine SMP PREEMPT_DYNAMIC 2026-10-05 08:52:30 aarch64 Linux
+nftables v1.1.3 (Commodore Bullmoose #4)
+ip utility, iproute2-6.15.0
+=== RUN   TestPeerProcess
+    lab_linux_test.go:39: namespace socket helper
+--- SKIP: TestPeerProcess (0.00s)
+=== RUN   TestKernelApplyConfirmAndReply
+--- PASS: TestKernelApplyConfirmAndReply (1.44s)
+=== RUN   TestKernelSNATReply
+--- PASS: TestKernelSNATReply (0.12s)
+=== RUN   TestKernelFaults
+=== RUN   TestKernelFaults/empty_table
+=== RUN   TestKernelFaults/missing_rule
+=== RUN   TestKernelFaults/missing_classifier
+=== RUN   TestKernelFaults/tunnel_removed
+--- PASS: TestKernelFaults (3.04s)
+    --- PASS: TestKernelFaults/empty_table (0.76s)
+    --- PASS: TestKernelFaults/missing_rule (0.77s)
+    --- PASS: TestKernelFaults/missing_classifier (0.76s)
+    --- PASS: TestKernelFaults/tunnel_removed (0.75s)
+=== RUN   TestKernelTimeoutRollback
+--- PASS: TestKernelTimeoutRollback (1.84s)
+=== RUN   TestKernelExplicitRollback
+--- PASS: TestKernelExplicitRollback (0.80s)
+=== RUN   TestKernelAllSafeguardsLost
+--- PASS: TestKernelAllSafeguardsLost (0.16s)
+=== RUN   TestKernelAllocationCollision
+=== RUN   TestKernelAllocationCollision/table
+=== RUN   TestKernelAllocationCollision/rule
+=== RUN   TestKernelAllocationCollision/nft
+--- PASS: TestKernelAllocationCollision (0.10s)
+    --- PASS: TestKernelAllocationCollision/table (0.03s)
+    --- PASS: TestKernelAllocationCollision/rule (0.03s)
+    --- PASS: TestKernelAllocationCollision/nft (0.03s)
+=== RUN   TestReviewedLegacyBundle
+=== RUN   TestReviewedLegacyBundle/edited
+=== RUN   TestReviewedLegacyBundle/symlink
+--- PASS: TestReviewedLegacyBundle (0.00s)
+    --- PASS: TestReviewedLegacyBundle/edited (0.00s)
+    --- PASS: TestReviewedLegacyBundle/symlink (0.00s)
+=== RUN   TestLegacyEntryRejectsHost
+--- PASS: TestLegacyEntryRejectsHost (0.00s)
+=== RUN   TestPrepareRejectsMutatedInput
+=== RUN   TestPrepareRejectsMutatedInput/digest
+=== RUN   TestPrepareRejectsMutatedInput/mode
+=== RUN   TestPrepareRejectsMutatedInput/can_apply
+=== RUN   TestPrepareRejectsMutatedInput/owner
+=== RUN   TestPrepareRejectsMutatedInput/binding
+--- PASS: TestPrepareRejectsMutatedInput (0.00s)
+    --- PASS: TestPrepareRejectsMutatedInput/digest (0.00s)
+    --- PASS: TestPrepareRejectsMutatedInput/mode (0.00s)
+    --- PASS: TestPrepareRejectsMutatedInput/can_apply (0.00s)
+    --- PASS: TestPrepareRejectsMutatedInput/owner (0.00s)
+    --- PASS: TestPrepareRejectsMutatedInput/binding (0.00s)
+=== RUN   TestCachedSelectionHealthExpires
+--- PASS: TestCachedSelectionHealthExpires (0.00s)
+=== RUN   TestUnifiedSessionCLI
+--- PASS: TestUnifiedSessionCLI (0.29s)
+=== RUN   TestUnifiedSessionWatchdog
+--- PASS: TestUnifiedSessionWatchdog (1.41s)
+=== RUN   TestUnifiedOriginalLifecycle
+--- PASS: TestUnifiedOriginalLifecycle (2.65s)
+=== RUN   TestUnifiedNewRevisionRollback
+--- PASS: TestUnifiedNewRevisionRollback (0.29s)
+=== RUN   TestUnifiedCoordinatorLock
+--- PASS: TestUnifiedCoordinatorLock (0.08s)
+=== RUN   TestUnifiedWatchRepairsMissingLegacyRule
+--- PASS: TestUnifiedWatchRepairsMissingLegacyRule (0.22s)
+=== RUN   TestUnifiedRefusesForeignLegacyCollision
+--- PASS: TestUnifiedRefusesForeignLegacyCollision (0.07s)
+PASS
+HPC_KERNEL_TEST_EXIT=0
+[   12.958824] reboot: Power down

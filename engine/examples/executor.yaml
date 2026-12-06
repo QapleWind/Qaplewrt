@@ -1,0 +1,78 @@
+# Pure static IPv4 experiment. Addresses, interfaces and leases are synthetic.
+api_version: hpc/v1alpha1
+kind: PolicyBundle
+metadata: {name: executor-lab, version: executor-demo-v1, lifecycle: lab, illustrative_only: true}
+controller:
+  mode: offline
+  read_only: true
+  publishing: {enabled: false, auto_apply: false, confirmation_timeout_seconds: 60}
+nodes:
+  - {id: qhora-edge, role: edge, backend: nftables_native_candidate, enabled_for_apply: false}
+source_scopes:
+  - {id: managed, ipv4_cidrs: [192.0.2.0/24]}
+  - {id: exception-client, ipv4_cidrs: [192.0.2.10/32]}
+applications:
+  - id: demo-static-ai
+    ipv4_cidrs: [198.51.100.0/24]
+    source: documentation_ranges_only
+    coverage: incomplete_example
+underlays:
+  - {id: wan-telecom, interface: wan-demo, route_owner: existing_configuration}
+egresses:
+  - {id: existing-default, type: legacy_default, node: qhora-edge, ownership: existing_configuration}
+  - id: us-wg-01
+    type: wireguard
+    node: qhora-edge
+    enabled: true
+    interface: wg-demo-us1
+    endpoint_secret_ref: synthetic/primary
+    underlay: wan-telecom
+    region_label: US
+    address_families: [ipv4]
+  - id: us-wg-02
+    type: wireguard
+    node: qhora-edge
+    enabled: true
+    interface: wg-demo-us2
+    endpoint_secret_ref: synthetic/secondary
+    underlay: wan-telecom
+    region_label: US
+    address_families: [ipv4]
+egress_groups:
+  - {id: legacy-default, selector: fixed, members: [existing-default], fail_action: preserve_existing_behavior}
+  - id: us-ai
+    selector: priority_failover
+    members: [{egress: us-wg-01, priority: 10}, {egress: us-wg-02, priority: 20}]
+    fail_action: block
+    allow_direct_fallback: false
+policies:
+  - id: exception
+    enabled: true
+    priority: 200
+    match: {source_scope: exception-client, address_families: [ipv4], any_destination: true}
+    action: {egress_group: legacy-default}
+    terminal: true
+  - id: static-ai
+    enabled: true
+    priority: 400
+    match: {source_scope: managed, address_families: [ipv4], applications: [demo-static-ai]}
+    action: {egress_group: us-ai}
+    terminal: true
+  - id: default
+    enabled: true
+    priority: 900
+    match: {source_scope: managed, address_families: [ipv4], any_destination: true}
+    action: {egress_group: legacy-default}
+    terminal: true
+execution:
+  resource_namespace: hpc
+  resource_lease:
+    verified: false
+    mark_mask: 0xff00
+    mark_values: {us-wg-01: 0x100, us-wg-02: 0x200}
+    route_table_ids: [200, 201]
+    ip_rule_priority_range: [10000, 10099]
+    nft_hook_priority: -151
+  dwsplit_contract: {implementation_version: "1.4.4", explicit_policy_skip_verified: false}
+  conntrack: {pin_existing_flows: true, global_flush_allowed: false}
+  rollout: {canary_source_scope: managed, require_local_rollback: true, require_post_apply_verification: true}

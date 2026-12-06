@@ -1,0 +1,16 @@
+[Unit]
+Description=HPC isolated PVE policy controller
+After=pve-guests.service hpc-pve-fixture.service
+Requires=hpc-pve-fixture.service
+RequiresMountsFor=/mnt/pve/KB
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+WorkingDirectory=/mnt/pve/KB/homelab-lab-stage
+ExecStart=/mnt/pve/KB/homelab-lab-stage/hpc-agent-pve watch --pve-lab --config /mnt/pve/KB/homelab-lab-stage/pve-lab.json
+Restart=always
+RestartSec=4s
+
+[Install]
+WantedBy=multi-user.target

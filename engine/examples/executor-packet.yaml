@@ -1,0 +1,8 @@
+direction: original
+ingress: lan-demo
+source: 192.0.2.20
+destination: 198.51.100.20
+state: new
+protocol: tcp
+mark: 0
+ct_mark: 0

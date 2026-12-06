@@ -1,0 +1,108 @@
+{
+  "schema_version": "carrier.intent-fixtures/v1alpha1",
+  "contract": "carrier.intent/v1alpha1",
+  "created_at": "2026-10-17",
+  "purpose": "offline semantic test vectors; not importable PolicyBundle or device configuration",
+  "safety": {
+    "mode": "offline",
+    "read_only": true,
+    "publishing_enabled": false,
+    "can_apply": false,
+    "resource_allocation": null,
+    "network_activity_allowed": false
+  },
+  "evidence_defaults": {
+    "reviewed_local_source_version": "1.4.4",
+    "installed_version": "unknown",
+    "actual_selected_egress": "unknown",
+    "live_health": "unknown",
+    "resource_ownership": "unknown",
+    "nss_compatibility": "unknown",
+    "full_dual_stack": "unknown"
+  },
+  "logical_refs": {
+    "source": {"id": "lab-client", "ipv4_cidrs": ["192.0.2.10/32"], "ipv6_cidrs": ["2001:db8:10::10/128"]},
+    "application": {"id": "lab-media", "domains": ["media.example"], "evidence_type": "manual_service_catalog", "process_identity_verified": false},
+    "underlays": ["lab-wan-a", "lab-wan-b"],
+    "software_members": ["lab-proxy-a", "lab-proxy-b"],
+    "domestic_group": "lab-domestic-delegate",
+    "strict_group": "lab-restricted-proxy"
+  },
+  "cases": [
+    {
+      "id": "carrier-01-domestic-delegation",
+      "intent": {"source_scope": "lab-client", "address_family": "ipv4", "destination_ip": "198.51.100.20", "destination_carrier": "unicom", "classification_evidence": "synthetic", "egress_group": "lab-domestic-delegate", "selector": "delegate_dwsplit", "fail_action": "preserve_existing_behavior", "add_controller_mark": false},
+      "context": {"runtime_carrier_mapping": "unknown"},
+      "expected": {
+        "intent_valid": true, "decision": "delegate_dwsplit", "actual_selected_egress": "unknown", "can_apply": false,
+        "explanation": "Delegate IPv4 carrier selection; do not claim a particular physical WAN or add controller mark bits.",
+        "diagnostics": [{"severity": "blocker", "code": "runtime_capability_unverified", "path": "context.runtime_carrier_mapping", "message": "Current device mappings, source version and resource ownership have not been read."}]
+      }
+    },
+    {
+      "id": "carrier-02-missing-carrier-explicit-default",
+      "intent": {"source_scope": "lab-client", "address_family": "ipv4", "destination_carrier": "mobile", "carrier_preferred_underlay": null, "on_missing_carrier": {"action": "use_named_default_group", "group": "lab-explicit-default"}},
+      "context": {"adapter": "legacy_dwsplit_1.4.4", "per_rule_fallback_supported": false},
+      "expected": {
+        "intent_valid": false, "decision": "unsupported", "can_apply": false,
+        "explanation": "The explicit named fallback cannot be replaced silently by the legacy global fallback sequence.",
+        "diagnostics": [{"severity": "error", "code": "carrier_per_rule_fallback_unsupported", "path": "intent.on_missing_carrier", "message": "Legacy adapter supports global existing behavior, not this per-rule fallback group."}]
+      }
+    },
+    {
+      "id": "carrier-03-missing-action-not-inferred",
+      "intent": {"source_scope": "lab-client", "address_family": "ipv4", "destination_carrier": "mobile", "carrier_preferred_underlay": null, "on_missing_carrier": null},
+      "context": {"explicit_existing_behavior_imported": false},
+      "expected": {
+        "intent_valid": false, "decision": "invalid_draft", "can_apply": false,
+        "diagnostics": [{"severity": "error", "code": "carrier_default_action_required", "path": "intent.on_missing_carrier", "message": "Choose preserve-existing, a supported explicit default, or block; do not infer direct access."}]
+      }
+    },
+    {
+      "id": "carrier-04-application-restricts-egress-group",
+      "intent": {"match_operator": "and", "source_scope": "lab-client", "applications": ["lab-media"], "egress_group": "lab-restricted-proxy", "allowed_members": ["lab-proxy-a", "lab-proxy-b"], "fail_action": "block", "allow_direct_fallback": false, "terminal": true},
+      "context": {"destination_ip": "203.0.113.20", "synthetic_carrier": "telecom", "software_members": [{"id": "lab-proxy-a", "underlay": "lab-wan-a", "synthetic_health": "down"}, {"id": "lab-proxy-b", "underlay": "lab-wan-b", "synthetic_health": "unknown"}], "ordinary_domestic_route_available_in_fixture": true},
+      "expected": {
+        "intent_valid": true, "decision": "block", "permitted_direct_egress": false, "can_apply": false,
+        "explanation": "No eligible proxy member; do not continue into carrier delegation. Switching the tunnel underlay would not authorize direct business traffic.",
+        "diagnostics": [{"severity": "warning", "code": "carrier_no_eligible_group_member", "path": "context.software_members", "message": "Synthetic health supplies no eligible member; expected offline action is block."}, {"severity": "blocker", "code": "carrier_strict_guard_unverified", "path": "intent.fail_action", "message": "Production failure protection and underlay binding are not verified."}]
+      }
+    },
+    {
+      "id": "carrier-05-tun-existence-is-not-health",
+      "intent": {"source_scope": "lab-client", "egress_group": "lab-restricted-proxy", "fail_action": "block", "allow_direct_fallback": false},
+      "context": {"local_proxy_device_exists": true, "proxy_health": "unknown", "health_evidence": "expired_synthetic", "legacy_table100_used_as_strict_guard": true},
+      "expected": {
+        "intent_valid": false, "decision": "unsupported", "can_apply": false,
+        "diagnostics": [{"severity": "error", "code": "carrier_table100_not_strict_guard", "path": "context.legacy_table100_used_as_strict_guard", "message": "Device existence selects legacy TUN routing but does not guarantee health or block direct fallback and emergency redirection."}, {"severity": "blocker", "code": "carrier_tunnel_health_unknown", "path": "context.proxy_health", "message": "Expired synthetic evidence must not display live tunnel health."}]
+      }
+    },
+    {
+      "id": "carrier-06-ipv6-delegation-unsupported",
+      "intent": {"source_scope": "lab-client", "address_family": "ipv6", "destination_ip": "2001:db8:20::20", "selector": "delegate_dwsplit"},
+      "context": {"reviewed_source_version": "1.4.4"},
+      "expected": {
+        "intent_valid": false, "decision": "unsupported", "can_apply": false,
+        "diagnostics": [{"severity": "error", "code": "dwsplit_ipv6_delegation", "path": "intent.address_family", "message": "Reviewed dwsplit bypasses IPv6; do not claim dual-stack carrier selection or silently permit direct traffic."}]
+      }
+    },
+    {
+      "id": "carrier-07-delegation-cannot-add-controller-bits",
+      "intent": {"source_scope": "lab-client", "address_family": "ipv4", "selector": "delegate_dwsplit", "add_controller_mark": true},
+      "context": {"mark_value": null, "resource_allocation": null, "foreign_mark_consumers": "unknown"},
+      "expected": {
+        "intent_valid": false, "decision": "invalid_draft", "can_apply": false,
+        "diagnostics": [{"severity": "error", "code": "dwsplit_delegation_mark", "path": "intent.add_controller_mark", "message": "Nonzero marks skip dwsplit classification and additional bits invalidate its whole-value routing match."}, {"severity": "blocker", "code": "carrier_resource_ownership_unknown", "path": "context.resource_allocation", "message": "No live mark/table/priority allocation or other-consumer inventory is provided."}]
+      }
+    },
+    {
+      "id": "carrier-08-source-and-application-not-or",
+      "intent": {"match_operator": "and", "source_scope": "lab-client", "applications": ["lab-media"], "egress_group": "lab-restricted-proxy", "fail_action": "block"},
+      "context": {"adapter_can_express_combination": false, "proposed_lowering": "source_rule_OR_application_rule"},
+      "expected": {
+        "intent_valid": false, "decision": "unsupported", "can_apply": false,
+        "diagnostics": [{"severity": "error", "code": "carrier_match_semantics_unsupported", "path": "context.proposed_lowering", "message": "Reject this backend lowering; do not widen source AND application into two OR rules."}]
+      }
+    }
+  ]
+}

@@ -1,0 +1,148 @@
+HPC_PERSIST_DISK=ext4
+HPC_OPENWRT_INIT_READY
+procd: - early -
+procd: - ubus -
+procd: - init -
+DISTRIB_ID='OpenWrt'
+DISTRIB_RELEASE='24.10.7'
+DISTRIB_REVISION='r29197-ab4c7d6af7'
+DISTRIB_TARGET='armsr/armv8'
+DISTRIB_ARCH='aarch64_generic'
+DISTRIB_DESCRIPTION='OpenWrt 24.10.7 r29197-ab4c7d6af7'
+DISTRIB_TAINTS=''
+PID1=procd
+6.12.112-0-virt
+nftables v1.1.3 (Commodore Bullmoose #4)
+ip utility, iproute2-6.15.0
+=== RUN   TestPeerProcess
+    lab_linux_test.go:39: namespace socket helper
+--- SKIP: TestPeerProcess (0.00s)
+=== RUN   TestKernelApplyConfirmAndReply
+--- PASS: TestKernelApplyConfirmAndReply (0.15s)
+=== RUN   TestKernelSNATReply
+--- PASS: TestKernelSNATReply (0.14s)
+=== RUN   TestKernelFaults
+=== RUN   TestKernelFaults/empty_table
+=== RUN   TestKernelFaults/missing_rule
+=== RUN   TestKernelFaults/missing_classifier
+=== RUN   TestKernelFaults/tunnel_removed
+--- PASS: TestKernelFaults (3.11s)
+    --- PASS: TestKernelFaults/empty_table (0.77s)
+    --- PASS: TestKernelFaults/missing_rule (0.78s)
+    --- PASS: TestKernelFaults/missing_classifier (0.78s)
+    --- PASS: TestKernelFaults/tunnel_removed (0.78s)
+=== RUN   TestKernelTimeoutRollback
+--- PASS: TestKernelTimeoutRollback (1.83s)
+=== RUN   TestKernelExplicitRollback
+--- PASS: TestKernelExplicitRollback (0.82s)
+=== RUN   TestKernelAllSafeguardsLost
+--- PASS: TestKernelAllSafeguardsLost (0.17s)
+=== RUN   TestKernelAllocationCollision
+=== RUN   TestKernelAllocationCollision/table
+=== RUN   TestKernelAllocationCollision/rule
+=== RUN   TestKernelAllocationCollision/nft
+--- PASS: TestKernelAllocationCollision (0.12s)
+    --- PASS: TestKernelAllocationCollision/table (0.04s)
+    --- PASS: TestKernelAllocationCollision/rule (0.04s)
+    --- PASS: TestKernelAllocationCollision/nft (0.04s)
+=== RUN   TestReviewedLegacyBundle
+=== RUN   TestReviewedLegacyBundle/edited
+=== RUN   TestReviewedLegacyBundle/symlink
+--- PASS: TestReviewedLegacyBundle (0.00s)
+    --- PASS: TestReviewedLegacyBundle/edited (0.00s)
+    --- PASS: TestReviewedLegacyBundle/symlink (0.00s)
+=== RUN   TestLegacyEntryRejectsHost
+--- PASS: TestLegacyEntryRejectsHost (0.00s)
+=== RUN   TestOpenWrtProcdTakeover
+    openwrt_linux_test.go:100: procd namespace hpc-it-4191d263a8e021d9-r
+--- PASS: TestOpenWrtProcdTakeover (17.71s)
+=== RUN   TestPersistentResumeDeadlineAndLastGood
+    persistent_linux_test.go:32: unified namespace hpc-it-df7711e7e0671d1d-r
+--- PASS: TestPersistentResumeDeadlineAndLastGood (0.14s)
+=== RUN   TestPersistentCheckpointRejectsCorruptionAndBootChange
+=== RUN   TestPersistentCheckpointRejectsCorruptionAndBootChange/checksum
+    persistent_linux_test.go:57: unified namespace hpc-it-7f9b3973c2a8b4f8-r
+=== RUN   TestPersistentCheckpointRejectsCorruptionAndBootChange/boot
+    persistent_linux_test.go:57: unified namespace hpc-it-eeb1bffdc8345c4c-r
+=== RUN   TestPersistentCheckpointRejectsCorruptionAndBootChange/namespace
+    persistent_linux_test.go:57: unified namespace hpc-it-ac736be2d516b53e-r
+=== RUN   TestPersistentCheckpointRejectsCorruptionAndBootChange/resource
+    persistent_linux_test.go:57: unified namespace hpc-it-2ed8487f6a365b85-r
+--- PASS: TestPersistentCheckpointRejectsCorruptionAndBootChange (0.31s)
+    --- PASS: TestPersistentCheckpointRejectsCorruptionAndBootChange/checksum (0.08s)
+    --- PASS: TestPersistentCheckpointRejectsCorruptionAndBootChange/boot (0.08s)
+    --- PASS: TestPersistentCheckpointRejectsCorruptionAndBootChange/namespace (0.08s)
+    --- PASS: TestPersistentCheckpointRejectsCorruptionAndBootChange/resource (0.08s)
+=== RUN   TestPersistentAtomicNFTCrashWindows
+=== RUN   TestPersistentAtomicNFTCrashWindows/before
+    persistent_linux_test.go:89: unified namespace hpc-it-ed659e371b9ee142-r
+=== RUN   TestPersistentAtomicNFTCrashWindows/after
+    persistent_linux_test.go:89: unified namespace hpc-it-0bc8aa161542f3fd-r
+=== RUN   TestPersistentAtomicNFTCrashWindows/foreign
+    persistent_linux_test.go:89: unified namespace hpc-it-4421a44f13e1fbca-r
+--- PASS: TestPersistentAtomicNFTCrashWindows (0.48s)
+    --- PASS: TestPersistentAtomicNFTCrashWindows/before (0.19s)
+    --- PASS: TestPersistentAtomicNFTCrashWindows/after (0.17s)
+    --- PASS: TestPersistentAtomicNFTCrashWindows/foreign (0.13s)
+=== RUN   TestPersistentIndependentWatchdogSurvivesPublisherSIGKILL
+    persistent_linux_test.go:237: daemon namespace hpc-it-3175ac91c0f67762-r
+    persistent_linux_test.go:249: daemon namespace hpc-it-3175ac91c0f67762-r
+--- PASS: TestPersistentIndependentWatchdogSurvivesPublisherSIGKILL (3.00s)
+=== RUN   TestPersistentWatchdogRestartFindsOverdueTransaction
+    persistent_linux_test.go:267: daemon namespace hpc-it-9b39a9f65a206003-r
+--- PASS: TestPersistentWatchdogRestartFindsOverdueTransaction (1.50s)
+=== RUN   TestPersistentDiskAcrossBoot
+    persistent_linux_test.go:294: explicit private disk two-boot test only
+--- SKIP: TestPersistentDiskAcrossBoot (0.00s)
+=== RUN   TestPersistentGuardReplacementWriteAhead
+    persistent_linux_test.go:352: unified namespace hpc-it-5fe4d6b79c5f677c-r
+--- PASS: TestPersistentGuardReplacementWriteAhead (0.22s)
+=== RUN   TestPersistentGuardRepairAndIdleNoWrites
+    persistent_linux_test.go:387: unified namespace hpc-it-deab1e6d9d099d91-r
+--- PASS: TestPersistentGuardRepairAndIdleNoWrites (0.17s)
+=== RUN   TestPersistentInterruptedLegacyRequiresRecovery
+    persistent_linux_test.go:418: unified namespace hpc-it-86cd52c155cc4a60-r
+--- PASS: TestPersistentInterruptedLegacyRequiresRecovery (0.13s)
+=== RUN   TestPersistentConfirmationUsesBootClock
+    persistent_linux_test.go:448: unified namespace hpc-it-3afdaee5d35bc3c7-r
+--- PASS: TestPersistentConfirmationUsesBootClock (0.18s)
+=== RUN   TestPrepareRejectsMutatedInput
+=== RUN   TestPrepareRejectsMutatedInput/digest
+=== RUN   TestPrepareRejectsMutatedInput/mode
+=== RUN   TestPrepareRejectsMutatedInput/can_apply
+=== RUN   TestPrepareRejectsMutatedInput/owner
+=== RUN   TestPrepareRejectsMutatedInput/binding
+--- PASS: TestPrepareRejectsMutatedInput (0.00s)
+    --- PASS: TestPrepareRejectsMutatedInput/digest (0.00s)
+    --- PASS: TestPrepareRejectsMutatedInput/mode (0.00s)
+    --- PASS: TestPrepareRejectsMutatedInput/can_apply (0.00s)
+    --- PASS: TestPrepareRejectsMutatedInput/owner (0.00s)
+    --- PASS: TestPrepareRejectsMutatedInput/binding (0.00s)
+=== RUN   TestCachedSelectionHealthExpires
+--- PASS: TestCachedSelectionHealthExpires (0.00s)
+=== RUN   TestUnifiedSessionCLI
+--- PASS: TestUnifiedSessionCLI (0.33s)
+=== RUN   TestUnifiedSessionWatchdog
+--- PASS: TestUnifiedSessionWatchdog (1.43s)
+=== RUN   TestUnifiedOriginalLifecycle
+    unified_linux_test.go:171: unified namespace hpc-it-ca12d49ea0231929-r
+--- PASS: TestUnifiedOriginalLifecycle (2.77s)
+=== RUN   TestUnifiedNewRevisionRollback
+    unified_linux_test.go:217: unified namespace hpc-it-0c2c6aa270199aa1-r
+--- PASS: TestUnifiedNewRevisionRollback (0.34s)
+=== RUN   TestUnifiedCoordinatorLock
+    unified_linux_test.go:246: unified namespace hpc-it-78ff31eee24a6c86-r
+--- PASS: TestUnifiedCoordinatorLock (0.08s)
+=== RUN   TestUnifiedWatchRepairsMissingLegacyRule
+    unified_linux_test.go:262: unified namespace hpc-it-f9d471ad806a93e0-r
+--- PASS: TestUnifiedWatchRepairsMissingLegacyRule (0.25s)
+=== RUN   TestUnifiedRefusesForeignLegacyCollision
+    unified_linux_test.go:276: unified namespace hpc-it-2f304d5dd4bc883c-r
+--- PASS: TestUnifiedRefusesForeignLegacyCollision (0.08s)
+PASS
+=== RUN   TestPersistentDiskAcrossBoot
+    persistent_linux_test.go:348: persisted unconfirmed transaction on private ext4 disk for next boot
+--- PASS: TestPersistentDiskAcrossBoot (0.37s)
+PASS
+HPC_OPENWRT_TEST_EXIT=0
+[   37.957330] reboot: Power down

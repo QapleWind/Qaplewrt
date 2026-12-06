@@ -1,0 +1,63 @@
+{
+  "mode": "offline_simulation",
+  "config_version": "demo-v1",
+  "query": {
+    "source_ip": "192.0.2.20",
+    "destination_ip": "",
+    "domain": "api.ai.example.com",
+    "address_family": "ipv4"
+  },
+  "outcome": "block",
+  "source_scope": "all-managed",
+  "policy": "ai-to-us",
+  "priority": 400,
+  "egress_group": "us-ai",
+  "fail_action": "block",
+  "evidence": [
+    {
+      "application": "demo-ai",
+      "kind": "domain_suffix",
+      "value": "ai.example.com",
+      "source": "manually_reviewed_example",
+      "version": "demo-v1",
+      "confidence": "user_supplied_domain"
+    }
+  ],
+  "trace": [
+    {
+      "policy": "client-override",
+      "priority": 200,
+      "result": "no_match",
+      "reason": "source IP outside scope"
+    },
+    {
+      "policy": "ai-to-us",
+      "priority": 400,
+      "result": "selected",
+      "reason": "source and destination evidence matched terminal policy"
+    }
+  ],
+  "candidates": [
+    {
+      "egress": "us-wg-01",
+      "priority": 10,
+      "state": "unknown",
+      "eligible": false,
+      "reason": "only fresh healthy snapshots are eligible"
+    },
+    {
+      "egress": "us-wg-02",
+      "priority": 20,
+      "state": "unknown",
+      "eligible": false,
+      "reason": "only fresh healthy snapshots are eligible"
+    }
+  ],
+  "health_snapshot": null,
+  "limitations": [
+    "模拟结果未由设备、连接或出口观测验证；不改变防火墙访问权限。",
+    "域名由调用方提供，未执行 DNS 查询，也不证明目标 IP 与该域名有关。",
+    "DNS 共享 IP、DoH/DoT、直接 IP 及进程身份不在此解释的识别保证内。",
+    "仅模拟新连接；已有连接的 conntrack、NAT 与 NSS 状态未被读取。"
+  ]
+}

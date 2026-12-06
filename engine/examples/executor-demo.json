@@ -1,0 +1,298 @@
+{
+  "mode": "simulation",
+  "can_apply": false,
+  "cases": [
+    {
+      "name": "confirmed",
+      "state_directory": "/private/tmp/hpc-executor-verified.plb3N9/confirmed",
+      "transaction_phase": "confirmed",
+      "forward": {
+        "mode": "simulation",
+        "can_apply": false,
+        "outcome": "forward",
+        "packet": {
+          "direction": "original",
+          "ingress": "lan-demo",
+          "source": "192.0.2.20",
+          "destination": "198.51.100.20",
+          "post_dnat_destination": "",
+          "state": "new",
+          "protocol": "tcp",
+          "mark": 256,
+          "ct_mark": 256
+        },
+        "lookup_destination": "198.51.100.20",
+        "table_id": 200,
+        "interface": "wg-demo-us1",
+        "trace": [
+          "HPC selected static-ai",
+          "dwsplit nonzero packet-mark guard skipped classification"
+        ],
+        "limitations": [
+          "synthetic packet/conntrack/interface inputs; no packet was sent",
+          "finite IPv4 static forwarding model; output, real NAT, rp_filter and NSS are unverified"
+        ]
+      },
+      "reply": {
+        "mode": "simulation",
+        "can_apply": false,
+        "outcome": "forward",
+        "packet": {
+          "direction": "reply",
+          "ingress": "wan-demo",
+          "source": "198.51.100.20",
+          "destination": "203.0.113.9",
+          "post_dnat_destination": "192.0.2.20",
+          "state": "established",
+          "protocol": "tcp",
+          "mark": 256,
+          "ct_mark": 256
+        },
+        "lookup_destination": "192.0.2.20",
+        "table_id": 254,
+        "interface": "lan-demo",
+        "trace": [
+          "dwsplit restored the full ct mark, including on reply packets",
+          "RPDB lookup uses the caller-supplied post-DNAT destination",
+          "RPDB reached main"
+        ],
+        "limitations": [
+          "synthetic packet/conntrack/interface inputs; no packet was sent",
+          "finite IPv4 static forwarding model; output, real NAT, rp_filter and NSS are unverified"
+        ]
+      }
+    },
+    {
+      "name": "timeout",
+      "state_directory": "/private/tmp/hpc-executor-verified.plb3N9/timeout",
+      "transaction_phase": "rolled_back_protected",
+      "forward": {
+        "mode": "simulation",
+        "can_apply": false,
+        "outcome": "blocked_strict_guard",
+        "packet": {
+          "direction": "original",
+          "ingress": "lan-demo",
+          "source": "192.0.2.20",
+          "destination": "198.51.100.20",
+          "post_dnat_destination": "",
+          "state": "new",
+          "protocol": "tcp",
+          "mark": 101,
+          "ct_mark": 101
+        },
+        "lookup_destination": "198.51.100.20",
+        "table_id": 101,
+        "interface": "wan-demo",
+        "trace": [
+          "dwsplit classified the unmarked IPv4 packet",
+          "independent guard prevented main/dwsplit fallback"
+        ],
+        "limitations": [
+          "synthetic packet/conntrack/interface inputs; no packet was sent",
+          "finite IPv4 static forwarding model; output, real NAT, rp_filter and NSS are unverified"
+        ]
+      }
+    },
+    {
+      "name": "interrupted_prepare",
+      "state_directory": "/private/tmp/hpc-executor-verified.plb3N9/interrupted_prepare",
+      "transaction_phase": "rolled_back_protected",
+      "forward": {
+        "mode": "simulation",
+        "can_apply": false,
+        "outcome": "blocked_strict_guard",
+        "packet": {
+          "direction": "original",
+          "ingress": "lan-demo",
+          "source": "192.0.2.20",
+          "destination": "198.51.100.20",
+          "post_dnat_destination": "",
+          "state": "new",
+          "protocol": "tcp",
+          "mark": 101,
+          "ct_mark": 101
+        },
+        "lookup_destination": "198.51.100.20",
+        "table_id": 101,
+        "interface": "wan-demo",
+        "trace": [
+          "dwsplit classified the unmarked IPv4 packet",
+          "independent guard prevented main/dwsplit fallback"
+        ],
+        "limitations": [
+          "synthetic packet/conntrack/interface inputs; no packet was sent",
+          "finite IPv4 static forwarding model; output, real NAT, rp_filter and NSS are unverified"
+        ]
+      }
+    },
+    {
+      "name": "empty_table",
+      "state_directory": "/private/tmp/hpc-executor-verified.plb3N9/empty_table",
+      "transaction_phase": "confirmed",
+      "forward": {
+        "mode": "simulation",
+        "can_apply": false,
+        "outcome": "blocked_strict_guard",
+        "packet": {
+          "direction": "original",
+          "ingress": "lan-demo",
+          "source": "192.0.2.20",
+          "destination": "198.51.100.20",
+          "post_dnat_destination": "",
+          "state": "new",
+          "protocol": "tcp",
+          "mark": 256,
+          "ct_mark": 256
+        },
+        "lookup_destination": "198.51.100.20",
+        "table_id": 254,
+        "interface": "wan-demo",
+        "trace": [
+          "HPC selected static-ai",
+          "dwsplit nonzero packet-mark guard skipped classification",
+          "RPDB continued after an empty/missing/throw table",
+          "RPDB reached main",
+          "independent guard prevented main/dwsplit fallback"
+        ],
+        "limitations": [
+          "synthetic packet/conntrack/interface inputs; no packet was sent",
+          "finite IPv4 static forwarding model; output, real NAT, rp_filter and NSS are unverified"
+        ]
+      }
+    },
+    {
+      "name": "missing_rule",
+      "state_directory": "/private/tmp/hpc-executor-verified.plb3N9/missing_rule",
+      "transaction_phase": "confirmed",
+      "forward": {
+        "mode": "simulation",
+        "can_apply": false,
+        "outcome": "blocked_strict_guard",
+        "packet": {
+          "direction": "original",
+          "ingress": "lan-demo",
+          "source": "192.0.2.20",
+          "destination": "198.51.100.20",
+          "post_dnat_destination": "",
+          "state": "new",
+          "protocol": "tcp",
+          "mark": 256,
+          "ct_mark": 256
+        },
+        "lookup_destination": "198.51.100.20",
+        "table_id": 254,
+        "interface": "wan-demo",
+        "trace": [
+          "HPC selected static-ai",
+          "dwsplit nonzero packet-mark guard skipped classification",
+          "RPDB reached main",
+          "independent guard prevented main/dwsplit fallback"
+        ],
+        "limitations": [
+          "synthetic packet/conntrack/interface inputs; no packet was sent",
+          "finite IPv4 static forwarding model; output, real NAT, rp_filter and NSS are unverified"
+        ]
+      }
+    },
+    {
+      "name": "tunnel_down",
+      "state_directory": "/private/tmp/hpc-executor-verified.plb3N9/tunnel_down",
+      "transaction_phase": "confirmed",
+      "forward": {
+        "mode": "simulation",
+        "can_apply": false,
+        "outcome": "blocked_unreachable_route",
+        "packet": {
+          "direction": "original",
+          "ingress": "lan-demo",
+          "source": "192.0.2.20",
+          "destination": "198.51.100.20",
+          "post_dnat_destination": "",
+          "state": "new",
+          "protocol": "tcp",
+          "mark": 256,
+          "ct_mark": 256
+        },
+        "lookup_destination": "198.51.100.20",
+        "table_id": 200,
+        "trace": [
+          "HPC selected static-ai",
+          "dwsplit nonzero packet-mark guard skipped classification"
+        ],
+        "limitations": [
+          "synthetic packet/conntrack/interface inputs; no packet was sent",
+          "finite IPv4 static forwarding model; output, real NAT, rp_filter and NSS are unverified"
+        ]
+      }
+    },
+    {
+      "name": "missing_classifier",
+      "state_directory": "/private/tmp/hpc-executor-verified.plb3N9/missing_classifier",
+      "transaction_phase": "confirmed",
+      "forward": {
+        "mode": "simulation",
+        "can_apply": false,
+        "outcome": "blocked_strict_guard",
+        "packet": {
+          "direction": "original",
+          "ingress": "lan-demo",
+          "source": "192.0.2.20",
+          "destination": "198.51.100.20",
+          "post_dnat_destination": "",
+          "state": "new",
+          "protocol": "tcp",
+          "mark": 101,
+          "ct_mark": 101
+        },
+        "lookup_destination": "198.51.100.20",
+        "table_id": 101,
+        "interface": "wan-demo",
+        "trace": [
+          "dwsplit classified the unmarked IPv4 packet",
+          "independent guard prevented main/dwsplit fallback"
+        ],
+        "limitations": [
+          "synthetic packet/conntrack/interface inputs; no packet was sent",
+          "finite IPv4 static forwarding model; output, real NAT, rp_filter and NSS are unverified"
+        ]
+      }
+    },
+    {
+      "name": "all_safeguards_lost",
+      "state_directory": "/private/tmp/hpc-executor-verified.plb3N9/all_safeguards_lost",
+      "transaction_phase": "confirmed",
+      "forward": {
+        "mode": "simulation",
+        "can_apply": false,
+        "outcome": "unsafe_unprotected_fallback",
+        "packet": {
+          "direction": "original",
+          "ingress": "lan-demo",
+          "source": "192.0.2.20",
+          "destination": "198.51.100.20",
+          "post_dnat_destination": "",
+          "state": "new",
+          "protocol": "tcp",
+          "mark": 101,
+          "ct_mark": 101
+        },
+        "lookup_destination": "198.51.100.20",
+        "table_id": 101,
+        "interface": "wan-demo",
+        "trace": [
+          "dwsplit classified the unmarked IPv4 packet",
+          "guard/classifier loss can permit fallback; this model does not claim protection when all safeguards are removed"
+        ],
+        "limitations": [
+          "synthetic packet/conntrack/interface inputs; no packet was sent",
+          "finite IPv4 static forwarding model; output, real NAT, rp_filter and NSS are unverified"
+        ]
+      }
+    }
+  ],
+  "limitations": [
+    "Synthetic JSON state only; no packets, nft, ip rules, interfaces or devices were modified.",
+    "All-safeguards loss is explicitly reported unsafe; this prototype does not claim protection when every guard is removed."
+  ]
+}

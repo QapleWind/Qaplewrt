@@ -1,0 +1,457 @@
+api_version: sdwan/v1
+kind: UnifiedEgressPolicy
+metadata:
+  name: qaplewrt-unified-gateway
+  version: "1.0.0"
+
+runtime:
+  nft_table: sdwan_unified
+  hook_priority: -150
+  rule_pref_main_suppress: 98
+  rule_pref_base: 100
+  route_table_base: 100
+  probe_table: 95
+  probe_rule_pref: 95
+  tproxy_table: 96
+  tproxy_rule_pref: 96
+  tproxy_mark: 0x00020000
+  singbox_routing_mark: 0x000000ff
+  mark_mask: 0x0000ffff
+  inbound_ct_restore: true
+  reconcile_seconds: 30
+  offload_flowtable:
+    enabled: true
+    name: ft_sdwan
+    hook_priority: 0
+    hardware_offload: true
+    devices: [br-lan]
+  state_dir: /var/lib/sdwan-unified
+  data_dir: /etc/sdwan-unified/lists
+  status_file: /var/run/sdwan-unified.status.json
+  sysupgrade_conf: /etc/sysupgrade.conf
+  persist_paths:
+    - /etc/sdwan-unified/
+
+source_scopes:
+  - id: lan_all
+    iifnames: [br-lan]
+    source_cidrs: [192.168.1.0/24]
+  - id: studio_lan
+    includes: [lan_all]
+    source_cidrs: [192.168.1.128/25]
+
+applications:
+  - id: ai_us_tools
+    category: ai
+    domains:
+      suffix: [openai.com, anthropic.com, claude.ai]
+    protocols: [tcp]
+    dest_ports: ["443"]
+  - id: ssh_mgmt
+    category: admin
+    protocols: [tcp]
+    dest_ports: ["22"]
+
+geo:
+  custom_entries:
+    - cidr: 1.1.1.0/24
+      country: US
+      region: AMERICAS
+      asn: 13335
+    - cidr: 103.21.244.0/22
+      country: JP
+      region: ASIA
+
+dns_router:
+  enabled: false
+  listen: 127.0.0.1:5353
+  domestic_upstreams: [223.5.5.5, 119.29.29.29]
+  remote_upstreams: [1.1.1.1, 8.8.8.8]
+  min_ttl_seconds: 30
+  max_ttl_seconds: 600
+  per_source_binding: true
+
+proxy_nodes:
+  - id: self_us_vless
+    name: "Self Hosted US"
+    protocol: vless
+    server: 198.51.100.10
+    port: 443
+    flow: xtls-rprx-vision
+    sni: us.example.com
+    country: US
+    region: AMERICAS
+    tier: primary
+    raw_secrets:
+      uuid: "00000000-0000-0000-0000-000000000001"
+  - id: cheap_asia_trojan
+    name: "HK Cheap Backup"
+    protocol: trojan
+    server: 203.0.113.20
+    port: 443
+    country: HK
+    region: ASIA
+    tier: airport_fallback
+    raw_secrets:
+      password: "example-airport-password"
+  - id: cheap_eu_ss
+    name: "DE Cheap Backup"
+    protocol: shadowsocks
+    server: 203.0.113.30
+    port: 8388
+    method: aes-128-gcm
+    country: DE
+    region: EUROPE
+    tier: airport_fallback
+    raw_secrets:
+      password: "example-ss-password"
+
+boot_guard:
+  enabled: true
+  table_name: sdwan_boot_guard
+  hook_priority: -310
+  lan_interfaces: [br-lan]
+  source_cidrs: [192.168.1.0/24]
+  destination_cidrs: [0.0.0.0/0]
+  allow_router_local: true
+  max_wait_seconds: 60
+
+carrier_lists:
+  auto_update: true
+  cron_expr: "23 4 * * 3"
+  timeout_seconds: 30
+  min_entries_ratio: 0.5
+  reject_prefix_shorter_than: 8
+  sources:
+    ct4:
+      file: chinanet.list
+      required: true
+      urls:
+        - https://raw.githubusercontent.com/gaoyifan/china-operator-ip/ip-lists/chinanet.txt
+        - https://cdn.jsdelivr.net/gh/gaoyifan/china-operator-ip@ip-lists/chinanet.txt
+        - https://ghfast.top/https://raw.githubusercontent.com/gaoyifan/china-operator-ip/ip-lists/chinanet.txt
+    cu4:
+      file: unicom.list
+      required: false
+      urls:
+        - https://raw.githubusercontent.com/gaoyifan/china-operator-ip/ip-lists/unicom.txt
+        - https://cdn.jsdelivr.net/gh/gaoyifan/china-operator-ip@ip-lists/unicom.txt
+        - https://ghfast.top/https://raw.githubusercontent.com/gaoyifan/china-operator-ip/ip-lists/unicom.txt
+    cmcc4:
+      file: cmcc.list
+      required: false
+      urls:
+        - https://raw.githubusercontent.com/gaoyifan/china-operator-ip/ip-lists/cmcc.txt
+        - https://cdn.jsdelivr.net/gh/gaoyifan/china-operator-ip@ip-lists/cmcc.txt
+        - https://ghfast.top/https://raw.githubusercontent.com/gaoyifan/china-operator-ip/ip-lists/cmcc.txt
+    cn4:
+      file: china.list
+      required: true
+      urls:
+        - https://raw.githubusercontent.com/gaoyifan/china-operator-ip/ip-lists/china.txt
+        - https://cdn.jsdelivr.net/gh/gaoyifan/china-operator-ip@ip-lists/china.txt
+        - https://ghfast.top/https://raw.githubusercontent.com/gaoyifan/china-operator-ip/ip-lists/china.txt
+
+egresses:
+  - id: wan_ct
+    type: physical_wan
+    interface: wan_ct
+    mark: 101
+    table: 101
+    rule_priority: 101
+    offload: true
+    ddns_line: telecom
+    probe:
+      method: icmp
+      targets: [223.5.5.5, 119.29.29.29]
+      interval_seconds: 5
+      timeout_seconds: 2
+      failures_to_down: 3
+      successes_to_up: 2
+      hold_down_seconds: 15
+  - id: wan_cu
+    type: vlan_wan
+    interface: wan_cu
+    device: 10g-2.10
+    mark: 102
+    table: 102
+    rule_priority: 102
+    offload: true
+    ddns_line: unicom
+    probe:
+      method: icmp
+      targets: [223.5.5.5, 119.29.29.29]
+      interval_seconds: 5
+      timeout_seconds: 2
+      failures_to_down: 3
+      successes_to_up: 2
+      hold_down_seconds: 15
+  - id: wan_cmcc
+    type: physical_wan
+    interface: wan_cmcc
+    mark: 103
+    table: 103
+    rule_priority: 103
+    offload: true
+    ddns_line: mobile
+    probe:
+      method: icmp
+      targets: [223.5.5.5, 119.29.29.29]
+      interval_seconds: 5
+      timeout_seconds: 2
+      failures_to_down: 3
+      successes_to_up: 2
+      hold_down_seconds: 15
+  - id: proxy_tun
+    type: tun
+    interface: utun
+    device: utun
+    mark: 100
+    table: 100
+    rule_priority: 100
+    offload: false
+    probe:
+      method: link
+      interval_seconds: 5
+      timeout_seconds: 2
+      failures_to_down: 2
+      successes_to_up: 2
+  - id: wg_site_b
+    type: wireguard
+    interface: wg0
+    mark: 110
+    table: 110
+    rule_priority: 110
+    offload: false
+    probe:
+      method: link
+      interval_seconds: 5
+      timeout_seconds: 2
+      failures_to_down: 2
+      successes_to_up: 2
+  - id: wan_lte
+    type: emergency_wan
+    interface: wwan0
+    mark: 109
+    table: 109
+    rule_priority: 109
+    offload: true
+    emergency_only: true
+    probe:
+      method: icmp
+      targets: [223.5.5.5]
+      interval_seconds: 30
+      timeout_seconds: 2
+      failures_to_down: 3
+      successes_to_up: 2
+  - id: sb_self_us
+    type: proxy_tproxy
+    tier: primary
+    proxy_node: self_us_vless
+    tproxy_port: 7893
+    probe_socks_port: 17893
+    country: US
+    region: AMERICAS
+    probe:
+      method: tcp
+      targets: [127.0.0.1]
+      port: 17893
+      interval_seconds: 10
+      timeout_seconds: 2
+      failures_to_down: 2
+      successes_to_up: 2
+  - id: airport_asia
+    type: airport_group
+    tier: airport_fallback
+    region: ASIA
+    tproxy_port: 7894
+    probe_socks_port: 17894
+    probe:
+      method: tcp
+      targets: [127.0.0.1]
+      port: 17894
+      interval_seconds: 15
+      timeout_seconds: 2
+      failures_to_down: 2
+      successes_to_up: 2
+  - id: airport_europe
+    type: airport_group
+    tier: airport_fallback
+    region: EUROPE
+    tproxy_port: 7895
+    probe_socks_port: 17895
+    probe:
+      method: tcp
+      targets: [127.0.0.1]
+      port: 17895
+      interval_seconds: 15
+      timeout_seconds: 2
+      failures_to_down: 2
+      successes_to_up: 2
+
+egress_groups:
+  - id: sdwan_mesh
+    members: [wg_site_b]
+    allow_airport_fallback: false
+    fail_action: unreachable
+    mark: 120
+    table: 120
+    rule_priority: 120
+  - id: ct_chain
+    members: [wan_ct, wan_cu, wan_cmcc, wan_lte]
+    allow_airport_fallback: false
+    fail_action: unreachable
+    mark: 121
+    table: 121
+    rule_priority: 121
+  - id: cu_chain
+    members: [wan_cu, wan_ct, wan_cmcc, wan_lte]
+    allow_airport_fallback: false
+    fail_action: unreachable
+    mark: 122
+    table: 122
+    rule_priority: 122
+  - id: cmcc_chain
+    members: [wan_cmcc, wan_ct, wan_cu, wan_lte]
+    allow_airport_fallback: false
+    fail_action: unreachable
+    mark: 123
+    table: 123
+    rule_priority: 123
+  - id: cn_chain
+    members: [wan_ct, wan_cu, wan_cmcc, wan_lte]
+    allow_airport_fallback: false
+    fail_action: unreachable
+    mark: 124
+    table: 124
+    rule_priority: 124
+  - id: ai_us_strict
+    members: [sb_self_us]
+    allow_airport_fallback: false
+    fail_action: blackhole
+    mark: 126
+    table: 126
+    rule_priority: 126
+  - id: asia_chain
+    members: [airport_asia, proxy_tun]
+    allow_airport_fallback: true
+    fail_action: unreachable
+    mark: 127
+    table: 127
+    rule_priority: 127
+  - id: europe_chain
+    members: [airport_europe, proxy_tun]
+    allow_airport_fallback: true
+    fail_action: unreachable
+    mark: 128
+    table: 128
+    rule_priority: 128
+  - id: foreign_chain
+    members: [proxy_tun, airport_asia, wan_ct, wan_cu, wan_lte]
+    allow_airport_fallback: true
+    fail_action: unreachable
+    mark: 125
+    table: 125
+    rule_priority: 125
+
+policies:
+  - id: sdwan_internal
+    enabled: true
+    priority: 100
+    match:
+      source_scopes: [lan_all]
+      dest_cidrs: [10.10.0.0/16]
+    action:
+      egress_group: sdwan_mesh
+      offload: false
+  - id: ssh_studio_admin
+    enabled: true
+    priority: 110
+    match:
+      source_scopes: [studio_lan]
+      applications: [ssh_mgmt]
+      dest_cidrs: [10.10.0.0/16]
+    action:
+      egress_group: sdwan_mesh
+      offload: false
+  - id: ai_us_only
+    enabled: true
+    priority: 150
+    match:
+      source_scopes: [lan_all]
+      applications: [ai_us_tools]
+    action:
+      egress_group: ai_us_strict
+  - id: carrier_ct
+    enabled: true
+    priority: 200
+    match:
+      carrier_sets: [ct4]
+    action:
+      egress_group: ct_chain
+  - id: carrier_cu
+    enabled: true
+    priority: 210
+    match:
+      carrier_sets: [cu4]
+    action:
+      egress_group: cu_chain
+  - id: carrier_cmcc
+    enabled: true
+    priority: 220
+    match:
+      carrier_sets: [cmcc4]
+    action:
+      egress_group: cmcc_chain
+  - id: carrier_cn
+    enabled: true
+    priority: 230
+    match:
+      carrier_sets: [cn4]
+    action:
+      egress_group: cn_chain
+  - id: overseas_asia
+    enabled: true
+    priority: 300
+    match:
+      regions: [ASIA]
+      exclude:
+        countries: [CN]
+    action:
+      egress_group: asia_chain
+  - id: overseas_europe
+    enabled: true
+    priority: 310
+    match:
+      regions: [EUROPE]
+    action:
+      egress_group: europe_chain
+  - id: default_foreign
+    enabled: true
+    priority: 900
+    match:
+      any_destination: true
+    action:
+      egress_group: foreign_chain
+
+ddns:
+  enabled: false
+  provider: alidns
+  domain: home.example.com
+  ttl: 60
+  sync_interval_seconds: 30
+  access_key_id_ref: env://ALIDNS_ACCESS_KEY_ID
+  access_key_secret_ref: env://ALIDNS_ACCESS_KEY_SECRET
+  records:
+    - rr: "@"
+      line: telecom
+      egress: wan_ct
+      fallback_egresses: [wan_cu, wan_cmcc]
+    - rr: "@"
+      line: unicom
+      egress: wan_cu
+      fallback_egresses: [wan_ct, wan_cmcc]
+    - rr: "@"
+      line: default
+      egress: wan_ct
+      fallback_egresses: [wan_cu]

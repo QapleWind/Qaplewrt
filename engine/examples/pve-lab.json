@@ -1,0 +1,8 @@
+{
+  "schema": "hpc.pve-lab/v2",
+  "rules": [
+    {"source":"192.168.1.250","destination":"198.19.0.11","tcp_port":18082,"egress":"a"},
+    {"source":"192.168.1.251","destination":"198.19.0.11","tcp_port":18082,"egress":"b"},
+    {"source":"192.168.1.250","destination":"198.19.0.11","tcp_port":18083,"egress":"sdwan"}
+  ]
+}

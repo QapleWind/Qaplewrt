@@ -1,0 +1,646 @@
+#!/bin/sh /etc/rc.common
+# dwsplit - 按目的地址所属运营商分流 (电信/联通/移动)
+
+START=95
+STOP=10
+USE_PROCD=1
+# rc.common sources procd.sh, which acquires the service lock immediately.
+# Custom commands must not hold that lock, especially infinite daemon loops.
+case "${action:-}" in
+ reloadsets|toggle|import_custom|export_backup|emergency_loop|route_watch_loop|refresh_routes|rules_running)
+  USE_PROCD=""
+ ;;
+esac
+
+DATA_DIR="/etc/dwsplit"
+STATUS_FILE="/var/run/dwsplit.status.json"
+EMERGENCY_FILE="/var/run/dwsplit.emergency"
+ROUTE_LOCK="/var/run/dwsplit.routes.lock"
+OWNED_FILE="/var/run/dwsplit.routes.owned"
+SNAPSHOT_DIR="/var/run/dwsplit-routes"
+
+EXTRA_COMMANDS="reloadsets toggle import_custom export_backup emergency_loop route_watch_loop refresh_routes rules_running"
+
+rules_running() { nft list table inet dwsplit >/dev/null 2>&1; }
+
+log() { logger -t dwsplit -- "$*"; }
+
+cfg() {
+	config_load dwsplit
+	config_get ENABLED   main enabled       0
+	config_get IF_CT     main if_ct         ""
+	config_get IF_CU     main if_cu         ""
+	config_get IF_CMCC   main if_cmcc       ""
+	config_get IF_OTHER  main if_other      ""
+	config_get IF_DEF    main if_default    ""
+	config_get IF_PROXY  main if_proxy      ""
+	config_get AUTO_UPDATE main auto_update 1
+	config_get IF_EMERGENCY main if_emergency ""
+	config_get EMG_PING  main emergency_ping  "223.5.5.5"
+	config_get EMG_CHECK main emergency_check "30"
+	case "$EMG_CHECK" in ""|*[!0-9]*|0) EMG_CHECK=30 ;; esac
+}
+
+# 输出 "设备 网关"（点对点接口网关为 "-"）
+iface_route() {
+	local j dev nh up
+	[ -n "$1" ] || return 1
+	[ -n "${DOWN_IFACE:-}" ] && [ "$1" = "$DOWN_IFACE" ] && return 1
+	j=$(ubus call "network.interface.$1" status 2>/dev/null) || return 1
+	[ -n "$j" ] || return 1
+	up=$(jsonfilter -s "$j" -e '@.up' 2>/dev/null)
+	[ "$up" = "true" ] || return 1
+	dev=$(jsonfilter -s "$j" -e '@.l3_device' 2>/dev/null)
+	[ -n "$dev" ] || return 1
+	nh=$(jsonfilter -s "$j" -e '@.route[@.target="0.0.0.0"].nexthop' 2>/dev/null | awk 'NR==1{print $1}')
+	echo "$dev ${nh:--}"
+}
+
+rule_matches() {
+	local hex
+	hex=$(printf '0x%x' "$1")
+	ip rule show | awk -v t="$1" -v h="$hex" '
+	$1 == t ":" {mark=""; tab=""; for(i=1;i<NF;i++) {
+	if($i=="fwmark") mark=$(i+1); if($i=="lookup") tab=$(i+1)}
+	if((mark==t || mark==h) && tab==t) ok=1} END {exit !ok}'
+}
+
+ensure_rule() {
+	rule_matches "$1" && return 0
+	if ip rule show | grep -q "^$1:"; then log "策略优先级 $1 被其他规则占用"; return 1; fi
+	ip rule add pref "$1" fwmark "$1" table "$1"
+}
+
+iface_signature() {
+	local route j addr
+	route=$(iface_route "$1") || return 1
+	j=$(ubus call "network.interface.$1" status 2>/dev/null) || return 1
+	addr=$(jsonfilter -s "$j" -e '@["ipv4-address"][0].address' 2>/dev/null)
+	printf '%s %s\n' "$route" "$addr"
+}
+
+main_routes_signature() {
+	ip -4 route show table main | awk '$1 != "default" && $2 != "default"' | sort
+}
+
+save_main_routes() {
+	main_routes_signature > "$SNAPSHOT_DIR/$1.main"
+}
+
+main_routes_match() {
+	[ -f "$SNAPSHOT_DIR/$1.main" ] &&
+		[ "$(main_routes_signature)" = "$(cat "$SNAPSHOT_DIR/$1.main")" ]
+}
+
+fallback_iface() {
+	local candidate
+	for candidate in "$IF_DEF" "$IF_CT" "$IF_CU" "$IF_CMCC" "$IF_OTHER"; do
+		[ -n "$candidate" ] || continue
+		iface_route "$candidate" >/dev/null && { echo "$candidate"; return 0; }
+	done
+	return 1
+}
+
+setup_wan_table() { # $1=表号，$2=首选逻辑接口；离线时选择在线兜底
+	local selected="$2" r dev nh signature
+	if [ "${FORCE_REFRESH:-0}" != 1 ] && route_matches "$1" "$2"; then return 0; fi
+	r=$(iface_route "$selected") || {
+		selected=$(fallback_iface) || selected=""
+		[ -z "$selected" ] || r=$(iface_route "$selected")
+	}
+	# 清除旧源地址/网关/直连路由，不能沿用断线接口的表。
+	ip route flush table "$1" 2>/dev/null
+	copy_main_routes "$1"
+	if [ -z "$selected" ] || [ -z "$r" ]; then
+		# 保留匹配规则和 unreachable，避免回落主表随拨号顺序出站。
+		ip route add unreachable default table "$1" || return 1
+		signature=unreachable
+	else
+		dev="${r%% *}"; nh="${r##* }"
+		if [ "$nh" = "-" ]; then
+			ip route add default dev "$dev" table "$1" || return 1
+		else
+			ip route add default via "$nh" dev "$dev" table "$1" || return 1
+		fi
+		signature=$(iface_signature "$selected") || return 1
+	fi
+	ensure_rule "$1" || return 1
+	mkdir -p "$SNAPSHOT_DIR"
+	printf '%s\n' "$signature" > "$SNAPSHOT_DIR/$1"
+	save_main_routes "$1"
+	log "表 $1: ${selected:-无可用出口} ($signature)"
+}
+
+# 拷贝主表的非默认路由（内网/直连段）到指定表。
+# 每个分流表都必须能路由到内网：回程包（目的地址是 LAN 客户端）按 ct mark
+# 查询对应分流表（101~104），表里若只有默认路由，回包会被丢向 WAN 网关；
+# 端口映射/对外服务 DNAT 后的入站包同理。表 100 与各运营商表都适用。
+copy_main_routes() { # $1=表号
+	local line
+	main_routes_signature | while read -r line; do
+		ip route add $line table "$1" 2>/dev/null
+	done
+}
+
+setup_table100() {
+	if [ -n "$IF_PROXY" ] && ip link show dev "$IF_PROXY" >/dev/null 2>&1; then
+		ip route flush table 100 2>/dev/null
+		copy_main_routes 100
+		ip route add default dev "$IF_PROXY" table 100 || return 1
+		ensure_rule 100 || return 1
+		mkdir -p "$SNAPSHOT_DIR"
+		echo "proxy:$IF_PROXY" > "$SNAPSHOT_DIR/100"
+		save_main_routes 100
+	else
+		setup_wan_table 100 "$IF_DEF"
+	fi
+}
+
+route_matches() {
+	local selected="$2" expected actual signature
+	main_routes_match "$1" || return 1
+	if [ "$1" = 100 ] && [ -n "$IF_PROXY" ] && ip link show dev "$IF_PROXY" >/dev/null 2>&1; then
+		expected="$IF_PROXY -"; signature="proxy:$IF_PROXY"
+	else
+		iface_route "$selected" >/dev/null || selected=$(fallback_iface)
+		if [ -n "$selected" ]; then
+			expected=$(iface_route "$selected") || return 1
+			signature=$(iface_signature "$selected") || return 1
+		else
+			ip route show table "$1" | grep -q '^unreachable default' || return 1
+			rule_matches "$1" || return 1
+			[ "$(cat "$SNAPSHOT_DIR/$1" 2>/dev/null)" = unreachable ]
+			return $?
+		fi
+	fi
+	actual=$(ip route show table "$1" 2>/dev/null | awk '/^default/ {
+		d=""; g="-"; for(i=1;i<NF;i++) {if($i=="dev") d=$(i+1); if($i=="via") g=$(i+1)}
+		print d " " g; exit}')
+	[ "$expected" = "$actual" ] && rule_matches "$1" &&
+		[ "$signature" = "$(cat "$SNAPSHOT_DIR/$1" 2>/dev/null)" ]
+}
+
+route_watch_loop() {
+	local miss
+	while :; do
+		cfg
+		miss=0
+		if [ ! -f "$EMERGENCY_FILE" ]; then
+			route_matches 101 "$IF_CT" || miss=1
+			route_matches 102 "$IF_CU" || miss=1
+			route_matches 103 "$IF_CMCC" || miss=1
+			route_matches 104 "$IF_OTHER" || miss=1
+			route_matches 100 "$IF_DEF" || miss=1
+		else
+			emergency_routes_match || miss=1
+		fi
+		if [ "$miss" = 1 ]; then
+			if setup_routes; then write_status "路由已更新"; else log "路由更新失败，将重试"; fi
+		fi
+		sleep 5
+	done
+}
+
+refresh_routes() {
+	[ -f "$OWNED_FILE" ] || return 0
+	cfg
+	FORCE_REFRESH=1
+	[ "$2" != ifdown ] || DOWN_IFACE="$1"
+	setup_routes || return 1
+	[ -f "$OWNED_FILE" ] || return 0
+	write_status "接口事件: $1 $2"
+}
+
+# 建立各分流表路由（start/reloadsets/应急恢复 共用）
+setup_routes() (
+	flock -x 9 || exit 1
+	[ -f "$OWNED_FILE" ] || exit 0
+	if [ -f "$EMERGENCY_FILE" ]; then
+		emergency_apply_unlocked
+	else
+		setup_routes_unlocked
+	fi
+) 9>"$ROUTE_LOCK"
+
+setup_routes_unlocked() {
+	local result=0
+	# 即使首选留空也建立各标记对应的表/规则，统一走在线兜底。
+	setup_wan_table 101 "$IF_CT" || result=1
+	setup_wan_table 102 "$IF_CU" || result=1
+	setup_wan_table 103 "$IF_CMCC" || result=1
+	setup_wan_table 104 "$IF_OTHER" || result=1
+	setup_table100 || result=1
+	return "$result"
+}
+
+# iputils 的 socket mark 在第一次路由查找前设置，避免探测依赖业务出口。
+probe_ping() { /bin/busybox ping -4 -q -c 1 -W 2 -w 3 -I "$1" "$EMG_PING" >/dev/null 2>&1; }
+
+iface_alive() (
+	flock -x 9 || exit 1
+	[ -f "$OWNED_FILE" ] || exit 1
+	local r dev nh result
+	r=$(iface_route "$1") || exit 1
+	dev="${r%% *}"; nh="${r##* }"
+	# 105 仅供串行主线探测；业务表 100–104 即使被应急改写也不影响它。
+	trap 'ip -4 rule del pref 99 iif lo ipproto icmp table 105 2>/dev/null; ip route flush table 105 2>/dev/null' EXIT
+	trap 'exit 1' HUP INT TERM
+	ip route flush table 105 2>/dev/null
+	if [ "$nh" = "-" ]; then
+		ip route add "$EMG_PING/32" dev "$dev" table 105 || exit 1
+	else
+		ip route add "$EMG_PING/32" via "$nh" dev "$dev" onlink table 105 || exit 1
+	fi
+	ip route add unreachable default table 105 || exit 1
+	ip -4 rule add pref 99 iif lo oif "$dev" to "$EMG_PING/32" ipproto icmp table 105 || exit 1
+	probe_ping "$dev"
+	result=$?
+	exit "$result"
+) 9>"$ROUTE_LOCK"
+
+# 所有主线接口都不可用？返回 0 表示全挂（自动去重）
+all_lines_down() {
+	local list="" d line
+	for line in "$IF_CT" "$IF_CU" "$IF_CMCC" "$IF_OTHER" "$IF_DEF"; do
+		[ -n "$line" ] || continue
+		case " $list " in
+			*" $line "*) continue ;;
+		esac
+		list="$list $line"
+	done
+	for d in $list; do
+		iface_alive "$d" && return 1   # 有一条活着 => 没全挂
+	done
+	return 0
+}
+
+# 应急启用：所有分流表默认路由切到应急接口（4G/5G）。
+# 先补内网路由：开机时主线就全挂直接进应急的边界场景下，各分流表从未建立过，
+# 缺内网路由会导致回程包（目的 LAN 客户端）断流。
+emergency_routes_match() {
+	local signature expected actual t
+	signature=$(iface_signature "$IF_EMERGENCY") || return 1
+	expected=$(iface_route "$IF_EMERGENCY") || return 1
+	[ "$(cat "$SNAPSHOT_DIR/emergency" 2>/dev/null)" = "$signature" ] || return 1
+	for t in 100 101 102 103 104; do
+		main_routes_match "$t" && rule_matches "$t" || return 1
+		actual=$(ip route show table "$t" | awk '/^default/ {
+		 d=""; g="-"; for(i=1;i<NF;i++) {if($i=="dev") d=$(i+1); if($i=="via") g=$(i+1)}
+		 print d " " g; exit}')
+		[ "$actual" = "$expected" ] || return 1
+	done
+}
+
+emergency_apply() (
+	flock -x 9 || exit 1
+	[ -f "$OWNED_FILE" ] || exit 0
+	emergency_apply_unlocked
+) 9>"$ROUTE_LOCK"
+
+emergency_apply_unlocked() {
+	local r dev nh t signature
+	if [ "${FORCE_REFRESH:-0}" != 1 ] && emergency_routes_match; then return 0; fi
+	r=$(iface_route "$IF_EMERGENCY") || { log "应急接口 $IF_EMERGENCY 不可用，暂不切换"; return 1; }
+	dev="${r%% *}"; nh="${r##* }"
+	signature=$(iface_signature "$IF_EMERGENCY") || return 1
+	mkdir -p "$SNAPSHOT_DIR"
+	for t in 100 101 102 103 104; do
+		ip route flush table "$t" 2>/dev/null
+		copy_main_routes $t
+		if [ "$nh" = "-" ]; then
+			ip route replace default dev "$dev" table $t 2>/dev/null || return 1
+		else
+			ip route replace default via "$nh" dev "$dev" table $t 2>/dev/null || return 1
+		fi
+		ip rule del pref "$t" fwmark "$t" table "$t" 2>/dev/null
+		ip rule add pref "$t" fwmark "$t" table "$t" || return 1
+		save_main_routes "$t"
+	done
+	printf '%s\n' "$signature" > "$SNAPSHOT_DIR/emergency"
+	touch "$EMERGENCY_FILE"
+	write_status "应急线路已启用($IF_EMERGENCY)"
+	log "应急线路 $IF_EMERGENCY 路由已应用"
+}
+
+emergency_restore() (
+	flock -x 9 || exit 1
+	rm -f "$EMERGENCY_FILE"
+	# 清理应急建立的所有表，避免未配置出口残留应急默认路由。
+	local t
+	for t in 100 101 102 103 104; do
+		ip rule del pref "$t" fwmark "$t" table "$t" 2>/dev/null
+		ip route flush table "$t" 2>/dev/null
+	done
+	setup_routes_unlocked
+	write_status "主线已恢复"
+) 9>"$ROUTE_LOCK"
+
+# 应急监测守护（procd 托管，独立进程）：主线全挂启用应急，任一恢复切回
+emergency_loop() {
+	local prev=0
+	[ -f "$EMERGENCY_FILE" ] && prev=1
+	while :; do
+		cfg
+		if [ -n "$IF_EMERGENCY" ] && all_lines_down; then
+			emergency_apply && prev=1
+		else
+			if [ "$prev" = "1" ]; then
+				emergency_restore
+				log "主线已恢复，应急线路停用"
+				prev=0
+			fi
+		fi
+		sleep "${EMG_CHECK:-30}"
+	done
+}
+
+nft_setup() {
+	# @cn4 = china.txt 全量中国段（含教育网/科技网/长城等）。
+	# 规则顺序：三网在前，剩余国内段用 @cn4 标记 104；各国内表始终建立，
+	# 首选留空时走在线 WAN 兜底。未命中任何集合的流量打 100 走兜底/代理。
+	#
+	# 回程恢复：每个连接的首包打标时同时写入 ct mark，后续包（含各 WAN 入站
+	# 连接的回包）直接从 ct mark 恢复 —— 保证从哪个口进来的连接从哪个口回去，
+	# 端口映射不再受非对称路由影响。入站方向的 daddr 是本机 WAN IP，
+	# 天然属于该线路的运营商网段，会命中对应集合。
+	# 链首第二条 meta mark != 0 accept：不覆盖 OpenClash/sing-box/QoS
+	# 等其他工具已打的标记，避免与代理工具互相干扰。
+	nft -f - <<-EOF
+		table inet dwsplit {
+			set ct4   { type ipv4_addr; flags interval; comment "china telecom"; }
+			set cu4   { type ipv4_addr; flags interval; comment "china unicom"; }
+			set cmcc4 { type ipv4_addr; flags interval; comment "china mobile"; }
+			set cn4   { type ipv4_addr; flags interval; comment "china all (edu/cstnet/drpeng/others)"; }
+
+			chain prerouting {
+				type filter hook prerouting priority mangle; policy accept;
+				meta nfproto != ipv4 accept
+				ip protocol icmp icmp type echo-reply ip saddr $EMG_PING accept
+				meta mark != 0 accept
+				ct state established,related ct mark != 0 meta mark set ct mark accept
+				ip daddr @ct4   meta mark set 101 ct mark set 101 accept
+				ip daddr @cu4   meta mark set 102 ct mark set 102 accept
+				ip daddr @cmcc4 meta mark set 103 ct mark set 103 accept
+				ip daddr @cn4 meta mark set 104 ct mark set 104 accept
+				meta mark set 100 ct mark set 100
+			}
+			chain output {
+				type route hook output priority mangle; policy accept;
+				meta nfproto != ipv4 accept
+				ip protocol icmp icmp type echo-request ip daddr $EMG_PING meta mark set 105 accept
+				meta mark 105 accept
+				meta mark != 0 accept
+				ct state established,related ct mark != 0 meta mark set ct mark accept
+				ip daddr @ct4   meta mark set 101 ct mark set 101 accept
+				ip daddr @cu4   meta mark set 102 ct mark set 102 accept
+				ip daddr @cmcc4 meta mark set 103 ct mark set 103 accept
+				ip daddr @cn4 meta mark set 104 ct mark set 104 accept
+				meta mark set 100 ct mark set 100
+			}
+		}
+	EOF
+}
+
+load_sets() {
+	local tmp e set file
+	tmp=$(mktemp /tmp/dwsplit-sets.XXXXXX) || return 1
+	local sets="ct4:chinanet cu4:unicom cmcc4:cmcc cn4:china"
+	{
+		for e in $sets; do
+			set="${e%%:*}"; file="$DATA_DIR/${e##*:}.list"
+			echo "flush set inet dwsplit $set"
+			[ -f "$file" ] && awk -v s="$set" '
+				/^[ \t]*(#|$)/ { next }
+				{
+					if (n % 500 == 0)
+						buf = $1
+					else
+						buf = buf ", " $1
+					n++
+					if (n % 500 == 0) {
+						printf "add element inet dwsplit %s { %s }\n", s, buf
+						buf = ""
+					}
+				}
+				END { if (buf != "") printf "add element inet dwsplit %s { %s }\n", s, buf }
+			' "$file"
+		done
+	} > "$tmp"
+	nft -f "$tmp"
+	local result=$?
+	rm -f "$tmp"
+	return "$result"
+}
+
+cron_restart() { /etc/init.d/cron restart >/dev/null 2>&1; }
+
+cron_setup() {
+	mkdir -p /etc/crontabs
+	touch /etc/crontabs/root
+	sed -i '\#/usr/share/dwsplit/update.sh#d' /etc/crontabs/root
+	[ "$AUTO_UPDATE" = "1" ] && \
+		echo '23 4 * * 3 /usr/share/dwsplit/update.sh >/dev/null 2>&1' >> /etc/crontabs/root
+	cron_restart
+}
+
+# 统计清单文件里的有效网段行数（nft 会把相邻区间自动合并，数 nft 集合会偏少）
+count_set() {
+	local f
+	case "$1" in
+		ct4)   f="$DATA_DIR/chinanet.list" ;;
+		cu4)   f="$DATA_DIR/unicom.list" ;;
+		cmcc4) f="$DATA_DIR/cmcc.list" ;;
+		cn4)   f="$DATA_DIR/china.list" ;;
+		*)     echo 0; return ;;
+	esac
+	if [ -f "$f" ]; then
+		awk '!/^[ \t]*(#|$)/ {n++} END {print n+0}' "$f"
+	else echo 0; fi
+}
+
+json_escape() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g' | tr -d '\n\r'; }
+
+write_status() {
+	local msg="$1" em="off" fdev
+	[ -f "$EMERGENCY_FILE" ] && em="on"
+	# 国外出口当前实际走向：读表 100 的默认路由设备（代理 TUN 或兜底 WAN）
+	fdev=$(ip route show table 100 2>/dev/null | awk '/^default/ {for(i=1;i<NF;i++) if($i=="dev") {print $(i+1); exit}}')
+	local tmp
+	tmp=$(mktemp "${STATUS_FILE}.XXXXXX") || return 1
+	msg=$(json_escape "$msg"); fdev=$(json_escape "$fdev")
+	cat > "$tmp" <<-EOF
+		{ "time": "$(date '+%F %T')", "message": "$msg",
+		  "ct4": $(count_set ct4), "cu4": $(count_set cu4),
+		  "cmcc4": $(count_set cmcc4), "cn4": $(count_set cn4),
+		  "emergency": "$em", "foreign": "${fdev:--}" }
+	EOF
+	mv "$tmp" "$STATUS_FILE"
+}
+
+probe_available() {
+	[ -x /bin/busybox ] || return 1
+	local help
+	help=$(/bin/busybox ping --help 2>&1)
+	for option in -I -W -w; do
+		printf '%s\n' "$help" | grep -q -- "$option" || return 1
+	done
+}
+
+start_service() {
+	cfg
+	[ "$ENABLED" = "1" ] || { stop_service; return $?; }
+	if [ -n "$IF_EMERGENCY" ] && ! probe_available; then log "应急探测需要 BusyBox ping 支持 -I/-W/-w"; return 1; fi
+	mkdir -p "$DATA_DIR"
+	local t
+	for t in 99 100 101 102 103 104 105; do
+		if ip rule show | grep -q "^$t:" || [ -n "$(ip route show table "$t" 2>/dev/null)" ]; then
+			log "路由表或优先级 $t 已被占用，拒绝启动"
+			return 1
+		fi
+	done
+	touch "$OWNED_FILE"
+	rm -f "$EMERGENCY_FILE"
+
+	nft_setup || { log "nftables 初始化失败"; stop_service; return 1; }
+
+	setup_routes || { stop_service; return 1; }
+
+	if [ -s "$DATA_DIR/chinanet.list" ]; then
+		load_sets || { stop_service; return 1; }
+	fi
+
+
+	# 应急线路监测（平时完全不用，主线全挂才兜底启用）
+	if [ -n "$IF_EMERGENCY" ]; then
+		procd_open_instance emergency
+		procd_set_param command /etc/init.d/dwsplit emergency_loop
+		procd_set_param respawn
+		procd_set_param stdout 1
+		procd_set_param stderr 1
+		procd_close_instance
+		log "应急监测已启动 ($IF_EMERGENCY, 每 ${EMG_CHECK:-30}s 检测)"
+	fi
+
+	# 路由看护：检查规则、设备、网关及公网地址；配了代理出口时负责表 100 的
+	# 代理/兜底切换（代理工具晚于本服务启动也能接上）
+	if [ -n "$IF_CT$IF_CU$IF_CMCC$IF_OTHER$IF_DEF$IF_PROXY" ]; then
+		procd_open_instance routewatch
+		procd_set_param command /etc/init.d/dwsplit route_watch_loop
+		procd_set_param respawn
+		procd_set_param stdout 1
+		procd_set_param stderr 1
+		procd_close_instance
+		log "路由看护已启动 (每 5s 检查)"
+	fi
+
+	cron_setup
+	write_status "服务已启动"
+	if [ ! -s "$DATA_DIR/chinanet.list" ]; then
+		log "本地无清单，后台首次下载…"
+		( sleep 3; /usr/share/dwsplit/update.sh ) &
+	fi
+	log "已启动 (ct=$IF_CT cu=$IF_CU cmcc=$IF_CMCC other=$IF_OTHER def=$IF_DEF proxy=$IF_PROXY)"
+}
+
+stop_service() (
+	flock -x 9 || exit 1
+	local result=0 t
+	[ -f "$OWNED_FILE" ] || return 0
+	nft delete table inet dwsplit 2>/dev/null
+	ip -4 rule del pref 99 iif lo ipproto icmp table 105 2>/dev/null
+	for t in 100 101 102 103 104 105; do
+		ip rule del pref "$t" fwmark "$t" table "$t" 2>/dev/null
+		ip route flush table "$t" 2>/dev/null
+	done
+	sed -i '\#/usr/share/dwsplit/update.sh#d' /etc/crontabs/root 2>/dev/null
+	cron_restart
+	rm -f "$STATUS_FILE" "$EMERGENCY_FILE" "$OWNED_FILE"
+	rm -rf "$SNAPSHOT_DIR"
+	return "$result"
+) 9>"$ROUTE_LOCK"
+
+reloadsets() {
+	nft list table inet dwsplit >/dev/null 2>&1 || return 0
+	cfg
+	load_sets || return 1
+	# 主表内网路由可能已变化，顺带重建各分流表；
+	# 应急期间同步内网路由，但仍保持应急默认出口。
+	FORCE_REFRESH=1
+	setup_routes || return 1
+	write_status "清单已更新"
+}
+
+# 状态面板一键启停：只改运行时状态，不落盘 UCI 配置。
+# 重启后仍按 enabled 决定是否自启；想彻底关闭请用 LuCI 里的"启用"开关。
+toggle() {
+	cfg
+	if nft list table inet dwsplit >/dev/null 2>&1; then
+		/etc/init.d/dwsplit stop
+	elif [ "$ENABLED" = "1" ]; then
+		/etc/init.d/dwsplit start
+	else
+		log "无法启动：配置'启用'未勾选，请先在 LuCI 勾选并保存应用"
+		return 1
+	fi
+}
+
+# 手动导入清单（LuCI 清单管理）：
+# $1=前端上传到 /tmp 的文件路径，$2=类型（backup|chinanet|unicom|cmcc|china）
+import_custom() (
+	local f="$1" t="$2" work name kind
+	case "$f" in /tmp/dwsplit-upload-*) ;; *) return 1 ;; esac
+	[ -f "$f" ] && [ ! -L "$f" ] || return 1
+	mkdir -p "$DATA_DIR"
+	work=$(mktemp -d) || return 1
+	trap 'rm -rf "$work"; rm -f "$f"' EXIT
+	trap 'exit 1' HUP INT TERM
+	if [ "$t" = backup ]; then
+		# 不允许链接、设备、额外目录或任意路径；只接收已知清单。
+		tar tzf "$f" > "$work/names" || return 1
+		tar tvzf "$f" > "$work/types" || return 1
+		awk 'substr($0,1,1)!="-" && substr($0,1,1)!="d" {exit 1}' "$work/types" || return 1
+		while IFS= read -r name; do
+			case "$name" in .|./|chinanet.list|./chinanet.list|unicom.list|./unicom.list|cmcc.list|./cmcc.list|china.list|./china.list) ;; *) return 1 ;; esac
+		done < "$work/names"
+		mkdir "$work/data"
+		tar xzf "$f" -C "$work/data" || return 1
+	else
+		mkdir "$work/data"
+		case "$t" in chinanet|unicom|cmcc|china) name="$t.list" ;; *) return 1 ;; esac
+		cp "$f" "$work/data/$name" || return 1
+	fi
+	local count=0
+	for name in chinanet.list unicom.list cmcc.list china.list; do
+		[ -f "$work/data/$name" ] || continue
+		kind=cidr
+		/usr/share/dwsplit/validate.sh "$kind" "$work/data/$name" || return 1
+		count=$((count + 1))
+	done
+	[ "$count" -gt 0 ] || return 1
+	# 校验全部通过后才替换；与更新脚本共用锁。
+	exec 8>/var/run/dwsplit-update.lock
+	flock -n 8 || return 1
+	for name in chinanet.list unicom.list cmcc.list china.list; do
+		[ -f "$work/data/$name" ] || continue
+		cp "$work/data/$name" "$DATA_DIR/$name.tmp" && mv "$DATA_DIR/$name.tmp" "$DATA_DIR/$name" || return 1
+	done
+	/etc/init.d/dwsplit reloadsets || return 1
+	log "导入完成: $t"
+)
+
+# 导出全部清单为备份包（LuCI 清单管理），包路径打到 stdout 供前端下载
+export_backup() {
+	local out="/tmp/dwsplit-backup.tar.gz"
+	mkdir -p "$DATA_DIR"
+	local files="" name
+	for name in chinanet.list unicom.list cmcc.list china.list; do
+		[ -f "$DATA_DIR/$name" ] && files="$files $name"
+	done
+	[ -n "$files" ] || return 1
+	tar czf "$out" -C "$DATA_DIR" $files 2>/dev/null || { log "导出失败: /etc/dwsplit 下没有清单文件"; return 1; }
+	echo "$out"
+}
+
+service_triggers() {
+	procd_add_reload_trigger "dwsplit" "network"
+}

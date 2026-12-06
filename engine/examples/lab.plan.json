@@ -1,0 +1,665 @@
+{
+  "schema_version": "hpc.plan/v1alpha1",
+  "mode": "offline",
+  "can_apply": false,
+  "config_version": "demo-v1",
+  "config_digest": "sha256:6eee4268862f19eac3d056fc1cebf0de602723f837911f16c3d261da2bb4136c",
+  "digest": "sha256:73857c08397ab5063b568e959dc8cc5991d9321290251b25b14ba6c42771599f",
+  "state": "compiled_offline",
+  "blockers": [
+    {
+      "severity": "blocker",
+      "code": "dns_projection_unverified",
+      "path": "applications.demo-ai",
+      "message": "nftset projection, shared IP conflicts, DNS cache and TTL lifecycle require target-version validation"
+    },
+    {
+      "severity": "blocker",
+      "code": "dns_projection_unverified",
+      "path": "applications.demo-idn",
+      "message": "nftset projection, shared IP conflicts, DNS cache and TTL lifecycle require target-version validation"
+    },
+    {
+      "severity": "blocker",
+      "code": "offline_only",
+      "path": "controller",
+      "message": "offline/read_only/publishing disabled; this binary has no deploy or device execution capability"
+    },
+    {
+      "severity": "blocker",
+      "code": "dns_path_unverified",
+      "path": "dns",
+      "message": "DNS ingress and source identity are not verified"
+    },
+    {
+      "severity": "blocker",
+      "code": "mark_unallocated",
+      "path": "egresses.us-wg-01",
+      "message": "member has no explicit mark encoding"
+    },
+    {
+      "severity": "blocker",
+      "code": "mark_unallocated",
+      "path": "egresses.us-wg-02",
+      "message": "member has no explicit mark encoding"
+    },
+    {
+      "severity": "blocker",
+      "code": "backend_unimplemented",
+      "path": "execution",
+      "message": "device backend, capability verification, drift checks and local rollback are not implemented"
+    },
+    {
+      "severity": "blocker",
+      "code": "dwsplit_contract_unverified",
+      "path": "execution.dwsplit_contract",
+      "message": "existing ownership, mark preservation and policy skip contract are unverified"
+    },
+    {
+      "severity": "blocker",
+      "code": "resource_lease_missing",
+      "path": "execution.resource_lease",
+      "message": "requires verified mask, route tables, rule range, hook priority and namespace; nothing is allocated automatically"
+    },
+    {
+      "severity": "blocker",
+      "code": "illustrative_only",
+      "path": "metadata",
+      "message": "example configuration is not deployment inventory"
+    },
+    {
+      "severity": "blocker",
+      "code": "node_capability_unverified",
+      "path": "nodes.qhora-edge",
+      "message": "native nftables capability digest, transit interfaces and backend are not confirmed"
+    }
+  ],
+  "diagnostics": [
+    {
+      "severity": "warning",
+      "code": "dns_exclusion_projection",
+      "path": "applications.demo-ai",
+      "message": "domain exclusions apply to names; shared IPs cannot preserve domain exclusions in a global target set"
+    }
+  ],
+  "resources": [
+    {
+      "kind": "application_classifier",
+      "id": "demo-ai",
+      "owner": "hpc",
+      "desired": {
+        "id": "demo-ai",
+        "category": "ai",
+        "domains": {
+          "exact": [
+            "login.ai.example.com"
+          ],
+          "suffix": [
+            "ai.example.com"
+          ],
+          "exclude": [
+            "ads.ai.example.com"
+          ]
+        },
+        "ipv4_cidrs": [
+          "198.51.100.0/25"
+        ],
+        "ipv6_cidrs": [
+          "2001:db8:100::/64"
+        ],
+        "asns": [],
+        "source": "manually_reviewed_example",
+        "coverage": "incomplete_example"
+      }
+    },
+    {
+      "kind": "application_classifier",
+      "id": "demo-idn",
+      "owner": "hpc",
+      "desired": {
+        "id": "demo-idn",
+        "category": "",
+        "domains": {
+          "exact": [],
+          "suffix": [
+            "xn--fsqu00a.xn--0zwm56d"
+          ],
+          "exclude": []
+        },
+        "ipv4_cidrs": [],
+        "ipv6_cidrs": [],
+        "asns": [],
+        "source": "manually_reviewed_example",
+        "coverage": "incomplete_example"
+      }
+    },
+    {
+      "kind": "classification_data",
+      "id": "demo-labels",
+      "owner": "hpc",
+      "desired": {
+        "data": {
+          "id": "demo-labels",
+          "version": "dataset-v1",
+          "source": "documentation_ranges_only",
+          "license": "CC0-1.0",
+          "entries": [
+            {
+              "cidr": "203.0.113.0/24",
+              "asn": 64500,
+              "region": "CN",
+              "carrier": "demo-carrier"
+            },
+            {
+              "cidr": "203.0.113.128/25",
+              "asn": 64501,
+              "region": "JP",
+              "carrier": "demo-jp"
+            }
+          ]
+        },
+        "digest": "sha256:c5f3a802a2b5994a7ec13ba7bd8ded5b4a4c9e85a757f324a7255adc3513c29e"
+      }
+    },
+    {
+      "kind": "dns_binding_intent",
+      "id": "demo-ai",
+      "owner": "local-dns-adapter",
+      "desired": {
+        "exact": [
+          "login.ai.example.com"
+        ],
+        "suffix": [
+          "ai.example.com"
+        ],
+        "exclude": [
+          "ads.ai.example.com"
+        ]
+      }
+    },
+    {
+      "kind": "dns_binding_intent",
+      "id": "demo-idn",
+      "owner": "local-dns-adapter",
+      "desired": {
+        "exact": [],
+        "suffix": [
+          "xn--fsqu00a.xn--0zwm56d"
+        ],
+        "exclude": []
+      }
+    },
+    {
+      "kind": "dns_contract",
+      "id": "controller",
+      "owner": "local-dns-adapter",
+      "desired": {
+        "mode": "qhora_dnsmasq_then_agh_candidate",
+        "front_resolver_node": "qhora-edge",
+        "front_listen_addresses": [],
+        "agh_upstreams": [],
+        "nftset_owner": "qhora-edge",
+        "event_adapter": "disabled",
+        "client_identity_source": "",
+        "ttl_strategy": "requires_target_version_validation",
+        "fallback_mode": "requires_explicit_choice"
+      }
+    },
+    {
+      "kind": "egress_group",
+      "id": "domestic",
+      "owner": "hpc",
+      "desired": {
+        "id": "domestic",
+        "selector": "delegate_dwsplit",
+        "members": [
+          {
+            "egress": "existing-domestic",
+            "priority": 0
+          }
+        ],
+        "fail_action": "preserve_existing_behavior",
+        "allow_direct_fallback": false
+      }
+    },
+    {
+      "kind": "egress_group",
+      "id": "legacy-default",
+      "owner": "hpc",
+      "desired": {
+        "id": "legacy-default",
+        "selector": "fixed",
+        "members": [
+          {
+            "egress": "existing-default",
+            "priority": 0
+          }
+        ],
+        "fail_action": "preserve_existing_behavior",
+        "allow_direct_fallback": false
+      }
+    },
+    {
+      "kind": "egress_group",
+      "id": "us-ai",
+      "owner": "hpc",
+      "desired": {
+        "id": "us-ai",
+        "selector": "priority_failover",
+        "members": [
+          {
+            "egress": "us-wg-01",
+            "priority": 10
+          },
+          {
+            "egress": "us-wg-02",
+            "priority": 20
+          }
+        ],
+        "fail_action": "block",
+        "allow_direct_fallback": false
+      }
+    },
+    {
+      "kind": "egress_intent",
+      "id": "existing-default",
+      "owner": "existing_configuration",
+      "desired": {
+        "id": "existing-default",
+        "type": "legacy_default",
+        "adapter": "",
+        "node": "qhora-edge",
+        "ownership": "existing_configuration",
+        "enabled": false,
+        "interface": "",
+        "endpoint_secret_ref": "",
+        "underlay": "",
+        "region_label": "",
+        "address_families": []
+      }
+    },
+    {
+      "kind": "egress_intent",
+      "id": "existing-domestic",
+      "owner": "existing_configuration",
+      "desired": {
+        "id": "existing-domestic",
+        "type": "delegated",
+        "adapter": "dwsplit",
+        "node": "qhora-edge",
+        "ownership": "existing_configuration",
+        "enabled": false,
+        "interface": "",
+        "endpoint_secret_ref": "",
+        "underlay": "",
+        "region_label": "",
+        "address_families": []
+      }
+    },
+    {
+      "kind": "egress_intent",
+      "id": "us-wg-01",
+      "owner": "",
+      "desired": {
+        "id": "us-wg-01",
+        "type": "wireguard",
+        "adapter": "",
+        "node": "qhora-edge",
+        "ownership": "",
+        "enabled": true,
+        "interface": "wg-demo-us1",
+        "endpoint_secret_ref": "lab/endpoint-primary",
+        "underlay": "wan-telecom",
+        "region_label": "US",
+        "address_families": [
+          "ipv4",
+          "ipv6"
+        ]
+      }
+    },
+    {
+      "kind": "egress_intent",
+      "id": "us-wg-02",
+      "owner": "",
+      "desired": {
+        "id": "us-wg-02",
+        "type": "wireguard",
+        "adapter": "",
+        "node": "qhora-edge",
+        "ownership": "",
+        "enabled": true,
+        "interface": "wg-demo-us2",
+        "endpoint_secret_ref": "lab/endpoint-secondary",
+        "underlay": "wan-unicom",
+        "region_label": "US",
+        "address_families": [
+          "ipv4",
+          "ipv6"
+        ]
+      }
+    },
+    {
+      "kind": "execution_contract",
+      "id": "controller",
+      "owner": "hpc",
+      "desired": {
+        "resource_namespace": "hpc",
+        "resource_lease": {
+          "verified": false,
+          "mark_mask": null,
+          "mark_values": {},
+          "route_table_ids": [],
+          "ip_rule_priority_range": [],
+          "nft_hook_priority": null
+        },
+        "dwsplit_contract": {
+          "implementation_version": "",
+          "explicit_policy_skip_verified": false
+        },
+        "conntrack": {
+          "pin_existing_flows": true,
+          "global_flush_allowed": false
+        },
+        "rollout": {
+          "canary_source_scope": "test-client",
+          "require_local_rollback": true,
+          "require_post_apply_verification": true
+        }
+      }
+    },
+    {
+      "kind": "health_contract",
+      "id": "controller",
+      "owner": "future-local-executor",
+      "desired": {
+        "executor": "qhora_local_candidate",
+        "interval_seconds": 5,
+        "failures_to_down": 3,
+        "successes_to_up": 5,
+        "hold_down_seconds": 60,
+        "probes": []
+      }
+    },
+    {
+      "kind": "node",
+      "id": "qhora-edge",
+      "owner": "inventory",
+      "desired": {
+        "id": "qhora-edge",
+        "role": "edge",
+        "backend": "nftables_native_candidate",
+        "enabled_for_apply": false,
+        "management_address": "",
+        "capability_digest": "",
+        "expected_firewall_backend": "",
+        "lan_transit_interfaces": []
+      }
+    },
+    {
+      "kind": "policy_rule",
+      "id": "ai-to-us",
+      "owner": "hpc",
+      "desired": {
+        "policy": {
+          "id": "ai-to-us",
+          "enabled": true,
+          "priority": 400,
+          "match": {
+            "source_scope": "all-managed",
+            "applications": [
+              "demo-ai",
+              "demo-idn"
+            ],
+            "address_families": [
+              "ipv4",
+              "ipv6"
+            ],
+            "any_destination": false,
+            "ipv4_cidrs": [],
+            "ipv6_cidrs": [],
+            "asns": [],
+            "regions": [],
+            "carriers": []
+          },
+          "action": {
+            "egress_group": "us-ai"
+          },
+          "terminal": true
+        },
+        "source_ipv4": [
+          "192.0.2.0/24"
+        ],
+        "source_ipv6": [
+          "2001:db8:46::/64"
+        ],
+        "destination_semantics": "source AND family AND (any_destination OR application OR cidr OR asn OR region OR carrier); excludes apply only to domain evidence"
+      }
+    },
+    {
+      "kind": "policy_rule",
+      "id": "client-override",
+      "owner": "hpc",
+      "desired": {
+        "policy": {
+          "id": "client-override",
+          "enabled": true,
+          "priority": 200,
+          "match": {
+            "source_scope": "test-client",
+            "applications": [],
+            "address_families": [],
+            "any_destination": true,
+            "ipv4_cidrs": [],
+            "ipv6_cidrs": [],
+            "asns": [],
+            "regions": [],
+            "carriers": []
+          },
+          "action": {
+            "egress_group": "legacy-default"
+          },
+          "terminal": true
+        },
+        "source_ipv4": [
+          "192.0.2.10/32"
+        ],
+        "source_ipv6": [
+          "2001:db8:46::10/128"
+        ],
+        "destination_semantics": "source AND family AND (any_destination OR application OR cidr OR asn OR region OR carrier); excludes apply only to domain evidence"
+      }
+    },
+    {
+      "kind": "policy_rule",
+      "id": "default-preserve",
+      "owner": "hpc",
+      "desired": {
+        "policy": {
+          "id": "default-preserve",
+          "enabled": true,
+          "priority": 900,
+          "match": {
+            "source_scope": "all-managed",
+            "applications": [],
+            "address_families": [],
+            "any_destination": true,
+            "ipv4_cidrs": [],
+            "ipv6_cidrs": [],
+            "asns": [],
+            "regions": [],
+            "carriers": []
+          },
+          "action": {
+            "egress_group": "legacy-default"
+          },
+          "terminal": true
+        },
+        "source_ipv4": [
+          "192.0.2.0/24"
+        ],
+        "source_ipv6": [
+          "2001:db8:46::/64"
+        ],
+        "destination_semantics": "source AND family AND (any_destination OR application OR cidr OR asn OR region OR carrier); excludes apply only to domain evidence"
+      }
+    },
+    {
+      "kind": "policy_rule",
+      "id": "domestic-label",
+      "owner": "hpc",
+      "desired": {
+        "policy": {
+          "id": "domestic-label",
+          "enabled": true,
+          "priority": 500,
+          "match": {
+            "source_scope": "all-managed",
+            "applications": [],
+            "address_families": [],
+            "any_destination": false,
+            "ipv4_cidrs": [],
+            "ipv6_cidrs": [],
+            "asns": [],
+            "regions": [
+              "CN"
+            ],
+            "carriers": []
+          },
+          "action": {
+            "egress_group": "domestic"
+          },
+          "terminal": true
+        },
+        "source_ipv4": [
+          "192.0.2.0/24"
+        ],
+        "source_ipv6": [
+          "2001:db8:46::/64"
+        ],
+        "destination_semantics": "source AND family AND (any_destination OR application OR cidr OR asn OR region OR carrier); excludes apply only to domain evidence"
+      }
+    },
+    {
+      "kind": "source_scope",
+      "id": "all-managed",
+      "owner": "hpc",
+      "desired": {
+        "id": "all-managed",
+        "vlan_ids": [],
+        "ipv4_cidrs": [],
+        "ipv6_cidrs": [],
+        "includes": [
+          "vlan46"
+        ]
+      }
+    },
+    {
+      "kind": "source_scope",
+      "id": "test-client",
+      "owner": "hpc",
+      "desired": {
+        "id": "test-client",
+        "vlan_ids": [],
+        "ipv4_cidrs": [
+          "192.0.2.10/32"
+        ],
+        "ipv6_cidrs": [
+          "2001:db8:46::10/128"
+        ],
+        "includes": []
+      }
+    },
+    {
+      "kind": "source_scope",
+      "id": "vlan46",
+      "owner": "hpc",
+      "desired": {
+        "id": "vlan46",
+        "vlan_ids": [
+          46
+        ],
+        "ipv4_cidrs": [
+          "192.0.2.0/24"
+        ],
+        "ipv6_cidrs": [
+          "2001:db8:46::/64"
+        ],
+        "includes": []
+      }
+    },
+    {
+      "kind": "target_set_intent",
+      "id": "demo-ai/ipv4",
+      "owner": "hpc-declaration/local-dns-elements",
+      "desired": {
+        "family": "ipv4",
+        "static_cidrs": [
+          "198.51.100.0/25"
+        ],
+        "dynamic_dns": true,
+        "ttl_strategy": "requires_target_version_validation"
+      }
+    },
+    {
+      "kind": "target_set_intent",
+      "id": "demo-ai/ipv6",
+      "owner": "hpc-declaration/local-dns-elements",
+      "desired": {
+        "family": "ipv6",
+        "static_cidrs": [
+          "2001:db8:100::/64"
+        ],
+        "dynamic_dns": true,
+        "ttl_strategy": "requires_target_version_validation"
+      }
+    },
+    {
+      "kind": "target_set_intent",
+      "id": "demo-idn/ipv4",
+      "owner": "hpc-declaration/local-dns-elements",
+      "desired": {
+        "family": "ipv4",
+        "static_cidrs": [],
+        "dynamic_dns": true,
+        "ttl_strategy": "requires_target_version_validation"
+      }
+    },
+    {
+      "kind": "target_set_intent",
+      "id": "demo-idn/ipv6",
+      "owner": "hpc-declaration/local-dns-elements",
+      "desired": {
+        "family": "ipv6",
+        "static_cidrs": [],
+        "dynamic_dns": true,
+        "ttl_strategy": "requires_target_version_validation"
+      }
+    },
+    {
+      "kind": "underlay_intent",
+      "id": "wan-telecom",
+      "owner": "existing_configuration",
+      "desired": {
+        "id": "wan-telecom",
+        "interface": "wan-demo-ct",
+        "route_owner": "existing_configuration"
+      }
+    },
+    {
+      "kind": "underlay_intent",
+      "id": "wan-unicom",
+      "owner": "existing_configuration",
+      "desired": {
+        "id": "wan-unicom",
+        "interface": "wan-demo-cu",
+        "route_owner": "existing_configuration"
+      }
+    }
+  ],
+  "limitations": [
+    "此计划是后端中间表示，不是 nft、ip rule、DNS 或设备可执行脚本。",
+    "期望状态已编译；applied/verified 均未知。资源、拓扑、dwsplit 和 NSS 未经实机验证。",
+    "DNS 名称不能无损投影为全局目标 IP 集合；共享 IP、排除项、缓存与首连接时序需后续适配验证。",
+    "失败动作是策略意图；尚未生成或验证阻断路由、防火墙保障、回程、NAT、endpoint 和本地回滚。"
+  ]
+}

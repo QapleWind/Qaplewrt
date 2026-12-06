@@ -1,0 +1,121 @@
+name: Build QapleWrt (QNAP QHora-301W NSS)
+
+on:
+  workflow_dispatch:
+    inputs:
+      enable_ccache:
+        description: "Cache OpenWrt build ccache/dl across runs"
+        required: false
+        default: "true"
+        type: string
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/build.yml"
+      - "configs/**"
+      - "files/**"
+      - "scripts/**"
+      - "engine/**"
+
+env:
+  OPENWRT_REPO: https://github.com/qosmio/openwrt-ipq.git
+  OPENWRT_BRANCH: 24.10-nss
+  OPENWRT_COMMIT: 2a9a39243cf39a053b25286826be711505605029
+  TZ: Asia/Shanghai
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+
+    steps:
+      - name: Checkout QapleWrt repository
+        uses: actions/checkout@v4
+
+      - name: Maximize free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo apt-get clean
+          df -h
+
+      - name: Install OpenWrt build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential clang flex bison g++ gawk gcc-multilib g++-multilib \
+            gettext git libncurses5-dev libssl-dev python3-setuptools rsync swig \
+            unzip zlib1g-dev file wget libelf-dev zstd ccache
+
+      - name: Setup Go from engine/go.mod
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: engine/go.mod
+          cache: false
+
+      - name: Test and cross-compile sdwan-engine (linux/arm64)
+        run: |
+          cd engine
+          GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off go vet -mod=vendor ./...
+          GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off go test -mod=vendor -race ./...
+          mkdir -p ../files/usr/sbin
+          GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off CGO_ENABLED=0 GOOS=linux GOARCH=arm64 \
+            go build -mod=vendor -trimpath -ldflags="-s -w" \
+            -o ../files/usr/sbin/sdwan-engine ./cmd/sdwan-engine
+          ls -lh ../files/usr/sbin/sdwan-engine
+
+      - name: Clone pinned qosmio/openwrt-ipq (24.10-nss)
+        run: |
+          git clone --branch "${OPENWRT_BRANCH}" --single-branch "${OPENWRT_REPO}" openwrt
+          cd openwrt
+          git checkout "${OPENWRT_COMMIT}"
+          git log -1 --oneline
+
+      - name: Restore OpenWrt download cache
+        if: inputs.enable_ccache != 'false'
+        uses: actions/cache@v4
+        with:
+          path: openwrt/dl
+          key: qaplewrt-dl-${{ env.OPENWRT_COMMIT }}-${{ hashFiles('configs/qnap_301w_nss.overlay') }}
+          restore-keys: |
+            qaplewrt-dl-${{ env.OPENWRT_COMMIT }}-
+            qaplewrt-dl-
+
+      - name: Update and install OpenWrt feeds
+        working-directory: openwrt
+        run: |
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+
+      - name: Apply QapleWrt config overlay and files
+        run: |
+          chmod +x scripts/prepare-openwrt.sh
+          ./scripts/prepare-openwrt.sh "${{ github.workspace }}/openwrt" "${{ github.workspace }}"
+
+      - name: Download source packages
+        working-directory: openwrt
+        run: |
+          make download -j8
+          find dl -size -1024c -exec ls -l {} \;
+
+      - name: Compile QapleWrt firmware
+        working-directory: openwrt
+        run: |
+          make -j$(nproc) || make -j1 V=s
+
+      - name: Collect firmware artifacts
+        run: |
+          mkdir -p out
+          cp -v openwrt/bin/targets/qualcommax/ipq807x/*qnap_301w* out/
+          cp -v openwrt/bin/targets/qualcommax/ipq807x/sha256sums out/ || true
+          cp -v openwrt/.config out/qaplewrt-final.config
+          cp -v files/usr/sbin/sdwan-engine out/sdwan-engine-linux-arm64
+          (cd out && sha256sum * > QapleWrt-SHA256SUMS.txt)
+          ls -lh out/
+
+      - name: Upload firmware artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: QapleWrt-qnap_301w-nss
+          path: out/*
+          retention-days: 30

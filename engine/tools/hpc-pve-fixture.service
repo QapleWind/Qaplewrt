@@ -1,0 +1,13 @@
+[Unit]
+Description=HPC isolated PVE network fixture
+After=network.target
+Before=pve-guests.service hpc-pve-lab.service
+RequiresMountsFor=/mnt/pve/KB
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh /mnt/pve/KB/homelab-lab-stage/hpc-pve-fixture.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

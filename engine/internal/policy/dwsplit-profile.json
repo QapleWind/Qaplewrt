@@ -1,0 +1,34 @@
+{
+  "id": "local-dwsplit-1.4.4-v1",
+  "version": "1.4.4",
+  "files": [
+    {
+      "path": "build-ipk.sh",
+      "sha256": "sha256:915af5fa8821f42fd79bf5a0ec4faf166ede9fd2d0b9184ad5dd6a24bd8e52d2"
+    },
+    {
+      "path": "build.sh",
+      "sha256": "sha256:077d1668c834f9acac006276c532d589ea901249f7c198bcded4d60dc105331f"
+    },
+    {
+      "path": "root/etc/config/dwsplit",
+      "sha256": "sha256:61b951c3f613e0df85b6536cdad9c751024bbf7cb07b7bccad0911783b8effdf"
+    },
+    {
+      "path": "root/etc/hotplug.d/iface/95-dwsplit",
+      "sha256": "sha256:5a45476cf51df8aa7ee7bcdff0f5625710e072231004c0e7c8dbef0b4c75f41c"
+    },
+    {
+      "path": "root/etc/init.d/dwsplit",
+      "sha256": "sha256:d7cd19ddeff81c4762fbdc3aa3f6d2b6a5ec8933d58a7c3667e220a12d0701b3"
+    },
+    {
+      "path": "root/usr/share/dwsplit/update.sh",
+      "sha256": "sha256:21bd4af353312a7dc6469677736e85d807f8186e7942c63e85c0f86ad73b8450"
+    },
+    {
+      "path": "root/usr/share/dwsplit/validate.sh",
+      "sha256": "sha256:06bd336d232f42a2d190563fde49208e8130fd6353581b1a8c7d94a067cbdf9e"
+    }
+  ]
+}

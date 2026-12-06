@@ -1,0 +1,6 @@
+schema: hpc.isolated-client-leases/v1alpha1
+illustrative_only: true
+clients:
+  - {source: 192.0.2.20, id: fixture-client-a-lease-1, valid_for_seconds: 300}
+  - {source: 192.0.2.21, id: fixture-client-b-lease-1, valid_for_seconds: 300}
+  - {source: 192.0.2.10, id: fixture-exception-lease-1, valid_for_seconds: 300}

@@ -1,0 +1,9 @@
+{
+  "schema": "dwsplit.unified-source-check/v1alpha1",
+  "can_apply": false,
+  "baseline_version": "1.4.4",
+  "baseline_files_unchanged": 7,
+  "bridge_matches_canonical": true,
+  "bridge_sha256": "959f3a77299690cbf75cf75c9f0495096028dc1bb18230a3f19b76e75bcabc33",
+  "openwrt_overlay_files_verified": 5
+}

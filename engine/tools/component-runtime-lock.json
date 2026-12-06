@@ -1,0 +1,31 @@
+{
+  "schema": "hpc.component-runtime-lock/v1alpha1",
+  "target": "linux/arm64",
+  "scope": "NIC-free isolated VM only",
+  "sing_box": {
+    "version": "1.14.2",
+    "binary_sha256": "e0a13d14fff5aeb9ec96d587856b865ef3ad1078444c1e6ef73107c9fb3e5ad5",
+    "binary_path": "../sdwan-egress-gateway/build/firmware/overlay-v2/usr/libexec/sdwan-gateway/sing-box",
+    "source": "https://github.com/SagerNet/sing-box/tree/v1.14.2",
+    "build": {
+      "go": "1.26.9",
+      "cgo_enabled": false,
+      "tags": [
+        "with_gvisor",
+        "with_wireguard",
+        "with_utls",
+        "with_clash_api"
+      ]
+    },
+    "license_manifest": "../sdwan-egress-gateway/licenses/SOURCE_MANIFEST.json"
+  },
+  "adguard_home": {
+    "version": "0.107.79",
+    "url": "https://github.com/AdguardTeam/AdGuardHome/releases/download/v0.107.79/AdGuardHome_linux_arm64.tar.gz",
+    "archive_sha256": "3f7893c18e8aaadc456d0452839190561c306ca95175a2254958be80a769c1ae",
+    "binary_sha256": "64a9b6fc6269247f1973cddbf285aa6ce866d11bd29546b0f4135ba31d2283c8",
+    "archive_binary_path": "AdGuardHome/AdGuardHome",
+    "archive_license_path": "AdGuardHome/LICENSE.txt"
+  },
+  "kernel_lock": "kernel-runtime-lock.json"
+}

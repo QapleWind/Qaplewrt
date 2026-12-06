@@ -1,0 +1,152 @@
+# 仅用于源码契约离线检查；数值均为虚构租约，不可作为现网分配。
+api_version: hpc/v1alpha1
+kind: PolicyBundle
+metadata:
+  name: offline-lab
+  version: dwsplit-source-demo-v1
+  lifecycle: lab
+  illustrative_only: true
+controller:
+  mode: offline
+  read_only: true
+  publishing: {enabled: false, auto_apply: false}
+nodes:
+  - id: qhora-edge
+    role: edge
+    backend: nftables_native_candidate
+    enabled_for_apply: false
+    capability_digest: null
+    expected_firewall_backend: null
+    lan_transit_interfaces: []
+# Documentation/test ranges, not addresses discovered from the homelab.
+source_scopes:
+  - id: test-client
+    ipv4_cidrs: [192.0.2.10/32]
+    ipv6_cidrs: [2001:db8:46::10/128]
+  - id: vlan46
+    vlan_ids: [46]
+    ipv4_cidrs: [192.0.2.0/24]
+    ipv6_cidrs: [2001:db8:46::/64]
+  - id: all-managed
+    includes: [vlan46]
+dns:
+  mode: qhora_dnsmasq_then_agh_candidate
+  front_resolver_node: qhora-edge
+  nftset_owner: qhora-edge
+  front_listen_addresses: []
+  event_adapter: disabled
+  ttl_strategy: requires_target_version_validation
+  fallback_mode: requires_explicit_choice
+applications:
+  - id: demo-ai
+    category: ai
+    domains:
+      exact: [login.ai.example.com]
+      suffix: [ai.example.com]
+      exclude: [ads.ai.example.com]
+    ipv4_cidrs: [198.51.100.0/25]
+    ipv6_cidrs: [2001:db8:100::/64]
+    source: manually_reviewed_example
+    coverage: incomplete_example
+  - id: demo-idn
+    domains: {suffix: [例子.测试]}
+    source: manually_reviewed_example
+    coverage: incomplete_example
+data_sets:
+  - id: demo-labels
+    version: dataset-v1
+    source: documentation_ranges_only
+    license: CC0-1.0
+    entries:
+      - {cidr: 203.0.113.0/24, asn: 64500, region: CN, carrier: demo-carrier}
+      - {cidr: 203.0.113.128/25, asn: 64501, region: JP, carrier: demo-jp}
+underlays:
+  - {id: wan-telecom, interface: wan-demo-ct, route_owner: existing_configuration}
+  - {id: wan-unicom, interface: wan-demo-cu, route_owner: existing_configuration}
+egresses:
+  - {id: existing-domestic, type: delegated, adapter: dwsplit, node: qhora-edge, ownership: existing_configuration}
+  - {id: existing-default, type: legacy_default, node: qhora-edge, ownership: existing_configuration}
+  - id: us-wg-01
+    type: wireguard
+    node: qhora-edge
+    enabled: true
+    interface: wg-demo-us1
+    endpoint_secret_ref: lab/endpoint-primary
+    underlay: wan-telecom
+    region_label: US
+    address_families: [ipv4, ipv6]
+  - id: us-wg-02
+    type: wireguard
+    node: qhora-edge
+    enabled: true
+    interface: wg-demo-us2
+    endpoint_secret_ref: lab/endpoint-secondary
+    underlay: wan-unicom
+    region_label: US
+    address_families: [ipv4, ipv6]
+egress_groups:
+  - id: domestic
+    selector: delegate_dwsplit
+    members: [existing-domestic]
+    fail_action: preserve_existing_behavior
+  - id: legacy-default
+    selector: fixed
+    members: [existing-default]
+    fail_action: preserve_existing_behavior
+  - id: us-ai
+    selector: priority_failover
+    members:
+      - {egress: us-wg-01, priority: 10}
+      - {egress: us-wg-02, priority: 20}
+    fail_action: block
+    allow_direct_fallback: false
+policies:
+  - id: client-override
+    enabled: true
+    priority: 200
+    match: {source_scope: test-client, any_destination: true}
+    action: {egress_group: legacy-default}
+    terminal: true
+  - id: ai-to-us
+    enabled: true
+    priority: 400
+    match:
+      source_scope: all-managed
+      applications: [demo-ai, demo-idn]
+      address_families: [ipv4, ipv6]
+    action: {egress_group: us-ai}
+    terminal: true
+  - id: domestic-label
+    enabled: true
+    priority: 500
+    match: {source_scope: all-managed, regions: [CN], address_families: [ipv4]}
+    action: {egress_group: domestic}
+    terminal: true
+  - id: default-preserve
+    enabled: true
+    priority: 900
+    match: {source_scope: all-managed, any_destination: true}
+    action: {egress_group: legacy-default}
+    terminal: true
+execution:
+  resource_namespace: hpc
+  resource_lease:
+    verified: false
+    mark_mask: 0x0000ff00
+    mark_values: {us-wg-01: 0x00000100, us-wg-02: 0x00000200}
+    route_table_ids: [200, 201]
+    ip_rule_priority_range: [10000, 10099]
+    nft_hook_priority: -151
+  dwsplit_contract: {implementation_version: "1.4.4", explicit_policy_skip_verified: false}
+  conntrack: {pin_existing_flows: true, global_flush_allowed: false}
+  rollout:
+    canary_source_scope: test-client
+    require_local_rollback: true
+    require_post_apply_verification: true
+health:
+  executor: qhora_local_candidate
+  interval_seconds: 5
+  failures_to_down: 3
+  successes_to_up: 5
+  hold_down_seconds: 60
+  probes: []

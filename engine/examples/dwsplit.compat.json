@@ -1,0 +1,204 @@
+{
+  "mode": "offline_source_analysis",
+  "config_version": "dwsplit-source-demo-v1",
+  "status": "conditional",
+  "can_apply": false,
+  "source": {
+    "profile_id": "local-dwsplit-1.4.4-v1",
+    "reviewed_version": "1.4.4",
+    "matches_reviewed_source": true,
+    "expected_digest": "sha256:4a39ab1e5b5a2d9215915fb157f0792f0ecc5dcd185bc56ec5138f44f0efc414",
+    "observed_digest": "sha256:4a39ab1e5b5a2d9215915fb157f0792f0ecc5dcd185bc56ec5138f44f0efc414",
+    "files": [
+      {
+        "path": "build-ipk.sh",
+        "expected_sha256": "sha256:915af5fa8821f42fd79bf5a0ec4faf166ede9fd2d0b9184ad5dd6a24bd8e52d2",
+        "observed_sha256": "sha256:915af5fa8821f42fd79bf5a0ec4faf166ede9fd2d0b9184ad5dd6a24bd8e52d2",
+        "match": true
+      },
+      {
+        "path": "build.sh",
+        "expected_sha256": "sha256:077d1668c834f9acac006276c532d589ea901249f7c198bcded4d60dc105331f",
+        "observed_sha256": "sha256:077d1668c834f9acac006276c532d589ea901249f7c198bcded4d60dc105331f",
+        "match": true
+      },
+      {
+        "path": "root/etc/config/dwsplit",
+        "expected_sha256": "sha256:61b951c3f613e0df85b6536cdad9c751024bbf7cb07b7bccad0911783b8effdf",
+        "observed_sha256": "sha256:61b951c3f613e0df85b6536cdad9c751024bbf7cb07b7bccad0911783b8effdf",
+        "match": true
+      },
+      {
+        "path": "root/etc/hotplug.d/iface/95-dwsplit",
+        "expected_sha256": "sha256:5a45476cf51df8aa7ee7bcdff0f5625710e072231004c0e7c8dbef0b4c75f41c",
+        "observed_sha256": "sha256:5a45476cf51df8aa7ee7bcdff0f5625710e072231004c0e7c8dbef0b4c75f41c",
+        "match": true
+      },
+      {
+        "path": "root/etc/init.d/dwsplit",
+        "expected_sha256": "sha256:d7cd19ddeff81c4762fbdc3aa3f6d2b6a5ec8933d58a7c3667e220a12d0701b3",
+        "observed_sha256": "sha256:d7cd19ddeff81c4762fbdc3aa3f6d2b6a5ec8933d58a7c3667e220a12d0701b3",
+        "match": true
+      },
+      {
+        "path": "root/usr/share/dwsplit/update.sh",
+        "expected_sha256": "sha256:21bd4af353312a7dc6469677736e85d807f8186e7942c63e85c0f86ad73b8450",
+        "observed_sha256": "sha256:21bd4af353312a7dc6469677736e85d807f8186e7942c63e85c0f86ad73b8450",
+        "match": true
+      },
+      {
+        "path": "root/usr/share/dwsplit/validate.sh",
+        "expected_sha256": "sha256:06bd336d232f42a2d190563fde49208e8130fd6353581b1a8c7d94a067cbdf9e",
+        "observed_sha256": "sha256:06bd336d232f42a2d190563fde49208e8130fd6353581b1a8c7d94a067cbdf9e",
+        "match": true
+      }
+    ]
+  },
+  "reviewed_source_contract": {
+    "nft_table": "inet dwsplit",
+    "prerouting_type": "filter",
+    "output_type": "route",
+    "hook_priority": -150,
+    "packet_mark_values": [
+      100,
+      101,
+      102,
+      103,
+      104,
+      105
+    ],
+    "conntrack_mark_values": [
+      100,
+      101,
+      102,
+      103,
+      104
+    ],
+    "full_value_mark_writes": true,
+    "full_value_routing_match": true,
+    "business_tables": [
+      100,
+      101,
+      102,
+      103,
+      104
+    ],
+    "business_rule_priorities": [
+      100,
+      101,
+      102,
+      103,
+      104
+    ],
+    "probe_table": 105,
+    "probe_rule_priority": 99,
+    "startup_reserved_ids": [
+      99,
+      100,
+      101,
+      102,
+      103,
+      104,
+      105
+    ],
+    "address_families": [
+      "ipv4"
+    ]
+  },
+  "proposed_execution": {
+    "resource_namespace": "hpc",
+    "resource_lease": {
+      "verified": false,
+      "mark_mask": 65280,
+      "mark_values": {
+        "us-wg-01": 256,
+        "us-wg-02": 512
+      },
+      "route_table_ids": [
+        200,
+        201
+      ],
+      "ip_rule_priority_range": [
+        10000,
+        10099
+      ],
+      "nft_hook_priority": -151
+    },
+    "dwsplit_contract": {
+      "implementation_version": "1.4.4",
+      "explicit_policy_skip_verified": false
+    },
+    "conntrack": {
+      "pin_existing_flows": true,
+      "global_flush_allowed": false
+    },
+    "rollout": {
+      "canary_source_scope": "test-client",
+      "require_local_rollback": true,
+      "require_post_apply_verification": true
+    }
+  },
+  "checks": [
+    {
+      "id": "source_fingerprint",
+      "result": "pass",
+      "message": "seven local source/build files match the reviewed profile; this does not identify installed firmware"
+    },
+    {
+      "id": "mark_allocation",
+      "result": "pass",
+      "message": "HPC mark mask must avoid conservative low-seven-bit guard 0x7f; dwsplit writes whole marks 100..105, not masked fields"
+    },
+    {
+      "id": "route_tables",
+      "result": "pass",
+      "message": "table IDs 99..105 must remain available to dwsplit startup, business routes and probe lifecycle"
+    },
+    {
+      "id": "rule_priorities",
+      "result": "pass",
+      "message": "HPC rule priority range must not intersect 99..105 (probe pref 99; business prefs 100..104; startup reserves through 105)"
+    },
+    {
+      "id": "hook_order",
+      "result": "pass",
+      "message": "the proposed mark/ct integration chain must run after conntrack and before dwsplit: -200 \u003c priority \u003c -150; equal priorities are not ordered"
+    },
+    {
+      "id": "nft_ownership",
+      "result": "pass",
+      "message": "HPC must own a different nft table namespace; dwsplit owns inet dwsplit/prerouting/output and ct4,cu4,cmcc4,cn4"
+    },
+    {
+      "id": "connection_pinning",
+      "result": "pass",
+      "message": "HPC requires pin_existing_flows; restore the owned ct field before dwsplit even for repeated ct-state-new packets"
+    },
+    {
+      "id": "member_mark_encodings",
+      "result": "pass",
+      "message": "active HPC WireGuard members need explicit nonzero encodings; no value is allocated automatically"
+    }
+  ],
+  "diagnostics": [
+    {
+      "severity": "warning",
+      "code": "dns_exclusion_projection",
+      "path": "applications.demo-ai",
+      "message": "domain exclusions apply to names; shared IPs cannot preserve domain exclusions in a global target set"
+    }
+  ],
+  "required_integration": [
+    "Fresh HPC-selected forward flows need a nonzero HPC packet mark before dwsplit; a chain accept does not stop later base chains.",
+    "Restore HPC ct bits before dwsplit for every eligible original-direction packet, including retransmissions and UDP packets still in ct state new; do not overwrite foreign bits.",
+    "Delegated/default-preserve traffic must not acquire HPC mark bits; dwsplit fwmark rules match the full 32-bit value.",
+    "Local output requires separate design: dwsplit's probe echo-request rule sets packet mark 105 before its nonzero guard. Exempt the configured probe target and control/endpoint traffic from HPC output policy.",
+    "Do not blindly restore an internet-egress mark on WAN replies. Preserve LAN return routes and validate direction, ingress interface, DNAT and policy-rule selectors.",
+    "Keep HPC route tables and failure routes separate. dwsplit reload, interface refresh, emergency and stop flush/rebuild its own tables; its emergency behavior must not replace HPC strict block."
+  ],
+  "unverified": [
+    "The installed firmware/version, existing nft/mark/ip-rule consumers and actual resource leases are unknown.",
+    "This is a source-bound contract and offline model, not a kernel nft syntax/path test or NSS/ECM compatibility result.",
+    "No live DNS, IPv6 route, conntrack/NAT, WireGuard underlay, rollback, fw4 reload or performance behavior has been verified."
+  ]
+}

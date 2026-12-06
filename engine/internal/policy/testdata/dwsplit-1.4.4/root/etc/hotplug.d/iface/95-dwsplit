@@ -1,0 +1,5 @@
+#!/bin/sh
+# netifd PPPoE 状态变化时更新独立路由表，不重启整个服务。
+case "$ACTION" in ifup|ifdown|ifupdate) ;; *) exit 0 ;; esac
+[ -n "$INTERFACE" ] || exit 0
+/etc/init.d/dwsplit refresh_routes "$INTERFACE" "$ACTION"

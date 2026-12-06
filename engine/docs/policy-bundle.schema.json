@@ -1,0 +1,1818 @@
+{
+  "$defs": {
+    "Application": {
+      "additionalProperties": false,
+      "properties": {
+        "asns": {
+          "items": {
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 20000,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "category": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "coverage": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "domains": {
+          "$ref": "#/$defs/Domains"
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ipv4_cidrs": {
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "maxItems": 20000,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "ipv6_cidrs": {
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "maxItems": 20000,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "source": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "Config": {
+      "additionalProperties": false,
+      "properties": {
+        "api_version": {
+          "const": "hpc/v1alpha1"
+        },
+        "applications": {
+          "items": {
+            "$ref": "#/$defs/Application"
+          },
+          "maxItems": 20000,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "controller": {
+          "$ref": "#/$defs/Controller"
+        },
+        "data_sets": {
+          "items": {
+            "$ref": "#/$defs/DataSet"
+          },
+          "maxItems": 20000,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "dns": {
+          "$ref": "#/$defs/DNS"
+        },
+        "egress_groups": {
+          "items": {
+            "$ref": "#/$defs/EgressGroup"
+          },
+          "maxItems": 20000,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "egresses": {
+          "items": {
+            "$ref": "#/$defs/Egress"
+          },
+          "maxItems": 20000,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "execution": {
+          "$ref": "#/$defs/Execution"
+        },
+        "health": {
+          "$ref": "#/$defs/Health"
+        },
+        "kind": {
+          "const": "PolicyBundle"
+        },
+        "management": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Management"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "metadata": {
+          "$ref": "#/$defs/Metadata"
+        },
+        "nodes": {
+          "items": {
+            "$ref": "#/$defs/Node"
+          },
+          "maxItems": 20000,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "policies": {
+          "items": {
+            "$ref": "#/$defs/Policy"
+          },
+          "maxItems": 20000,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "source_scopes": {
+          "items": {
+            "$ref": "#/$defs/SourceScope"
+          },
+          "maxItems": 20000,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "underlays": {
+          "items": {
+            "$ref": "#/$defs/Underlay"
+          },
+          "maxItems": 20000,
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "api_version",
+        "kind",
+        "metadata",
+        "controller",
+        "nodes",
+        "source_scopes",
+        "egresses",
+        "egress_groups",
+        "policies"
+      ],
+      "type": "object"
+    },
+    "Controller": {
+      "additionalProperties": false,
+      "properties": {
+        "dns_observation": {
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "queue_limit": {
+              "type": "integer"
+            },
+            "raw_retention_days": {
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "mode": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "publishing": {
+          "$ref": "#/$defs/Publishing"
+        },
+        "read_only": {
+          "type": "boolean"
+        },
+        "state": {
+          "additionalProperties": false,
+          "properties": {
+            "history_limit": {
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "mode",
+        "read_only",
+        "publishing"
+      ],
+      "type": "object"
+    },
+    "DNS": {
+      "additionalProperties": false,
+      "properties": {
+        "agh_upstreams": {
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "maxItems": 20000,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "client_identity_source": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "event_adapter": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "fallback_mode": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "front_listen_addresses": {
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "maxItems": 20000,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "front_resolver_node": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "mode": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "nftset_owner": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ttl_strategy": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "DNSCache": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "serve_stale": {
+          "type": "boolean"
+        },
+        "size_bytes": {
+          "type": "integer"
+        },
+        "ttl_policy": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "DNSEndpoint": {
+      "additionalProperties": false,
+      "properties": {
+        "address": {
+          "anyOf": [
+            {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "port": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "provenance": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "transport": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "DNSPlanning": {
+      "additionalProperties": false,
+      "properties": {
+        "address_family": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cache": {
+          "$ref": "#/$defs/DNSCache"
+        },
+        "default_action": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "domestic_upstreams": {
+          "items": {
+            "$ref": "#/$defs/DNSEndpoint"
+          },
+          "maxItems": 20000,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "fallback_upstreams": {
+          "items": {
+            "$ref": "#/$defs/DNSEndpoint"
+          },
+          "maxItems": 20000,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "local_namespaces": {
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "maxItems": 20000,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "local_records": {
+          "items": {
+            "$ref": "#/$defs/DNSRecord"
+          },
+          "maxItems": 20000,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "managed_routes": {
+          "items": {
+            "$ref": "#/$defs/DNSRoute"
+          },
+          "maxItems": 20000,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "private_ptr_mode": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "profile_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "requirements": {
+          "$ref": "#/$defs/DNSRequirements"
+        },
+        "scope": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "service_endpoint": {
+          "$ref": "#/$defs/DNSEndpoint"
+        },
+        "strict_managed_failure": {
+          "type": "boolean"
+        },
+        "target_agh_version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "unknown_local_action": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "upstream_mode": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "DNSQueryConditions": {
+      "additionalProperties": false,
+      "properties": {
+        "asns": {
+          "items": {
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 20000,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "destination_cidrs": {
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "maxItems": 20000,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "regions": {
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "maxItems": 20000,
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "DNSRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "type": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "value": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "DNSRequirements": {
+      "additionalProperties": false,
+      "properties": {
+        "dhcp_lease_binding": {
+          "type": "boolean"
+        },
+        "dynamic_ip_bindings": {
+          "type": "boolean"
+        },
+        "original_client_identity": {
+          "type": "boolean"
+        },
+        "response_ack": {
+          "type": "boolean"
+        },
+        "restart_restore": {
+          "type": "boolean"
+        },
+        "shared_ip_distinct_actions": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "DNSRoute": {
+      "additionalProperties": false,
+      "properties": {
+        "business_priority": {
+          "type": "integer"
+        },
+        "business_rule_refs": {
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "maxItems": 20000,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "domains": {
+          "$ref": "#/$defs/Domains"
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "query_conditions": {
+          "$ref": "#/$defs/DNSQueryConditions"
+        },
+        "resolver_ref": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source_scope_ids": {
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "maxItems": 20000,
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "DataEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "asn": {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "carrier": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cidr": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "region": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "DataSet": {
+      "additionalProperties": false,
+      "properties": {
+        "entries": {
+          "items": {
+            "$ref": "#/$defs/DataEntry"
+          },
+          "maxItems": 20000,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "license": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "Domains": {
+      "additionalProperties": false,
+      "properties": {
+        "exact": {
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "maxItems": 20000,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "exclude": {
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "maxItems": 20000,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "suffix": {
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "maxItems": 20000,
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "Egress": {
+      "additionalProperties": false,
+      "properties": {
+        "adapter": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "address_families": {
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "maxItems": 20000,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "endpoint_secret_ref": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "interface": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "node": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ownership": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "region_label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "software_node": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "type": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "underlay": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "node"
+      ],
+      "type": "object"
+    },
+    "EgressGroup": {
+      "additionalProperties": false,
+      "properties": {
+        "allow_direct_fallback": {
+          "type": "boolean"
+        },
+        "fail_action": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "members": {
+          "items": {
+            "$ref": "#/$defs/Member"
+          },
+          "maxItems": 20000,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "selected": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "selector": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "selector",
+        "members",
+        "fail_action"
+      ],
+      "type": "object"
+    },
+    "Execution": {
+      "additionalProperties": false,
+      "properties": {
+        "conntrack": {
+          "additionalProperties": false,
+          "properties": {
+            "global_flush_allowed": {
+              "type": "boolean"
+            },
+            "pin_existing_flows": {
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        },
+        "dwsplit_contract": {
+          "additionalProperties": false,
+          "properties": {
+            "explicit_policy_skip_verified": {
+              "type": "boolean"
+            },
+            "implementation_version": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "resource_lease": {
+          "additionalProperties": false,
+          "properties": {
+            "ip_rule_priority_range": {
+              "items": {
+                "type": "integer"
+              },
+              "maxItems": 20000,
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "mark_mask": {
+              "anyOf": [
+                {
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "mark_values": {
+              "additionalProperties": {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "nft_hook_priority": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "route_table_ids": {
+              "items": {
+                "type": "integer"
+              },
+              "maxItems": 20000,
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "verified": {
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        },
+        "resource_namespace": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rollout": {
+          "additionalProperties": false,
+          "properties": {
+            "canary_source_scope": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "require_local_rollback": {
+              "type": "boolean"
+            },
+            "require_post_apply_verification": {
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "Health": {
+      "additionalProperties": false,
+      "properties": {
+        "executor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "failures_to_down": {
+          "type": "integer"
+        },
+        "hold_down_seconds": {
+          "type": "integer"
+        },
+        "interval_seconds": {
+          "type": "integer"
+        },
+        "probes": {
+          "items": {
+            "$ref": "#/$defs/Probe"
+          },
+          "maxItems": 20000,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "successes_to_up": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "LegacyDNS": {
+      "additionalProperties": false,
+      "properties": {
+        "bootstrap": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "direct": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "remote": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "LegacyGroup": {
+      "additionalProperties": false,
+      "properties": {
+        "cooldown_seconds": {
+          "type": "integer"
+        },
+        "failure_threshold": {
+          "type": "integer"
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "interval_seconds": {
+          "type": "integer"
+        },
+        "members": {
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "maxItems": 20000,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "mode": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "recovery_threshold": {
+          "type": "integer"
+        },
+        "selected": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "targets": {
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "maxItems": 20000,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "timeout_seconds": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "LegacyNetwork": {
+      "additionalProperties": false,
+      "properties": {
+        "dhcp": {
+          "type": "boolean"
+        },
+        "mode": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "service_cidr": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "service_interface": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "uplink_interface": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "LegacyPlanning": {
+      "additionalProperties": false,
+      "properties": {
+        "dns": {
+          "$ref": "#/$defs/LegacyDNS"
+        },
+        "groups": {
+          "items": {
+            "$ref": "#/$defs/LegacyGroup"
+          },
+          "maxItems": 20000,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "network": {
+          "$ref": "#/$defs/LegacyNetwork"
+        },
+        "rule_names": {
+          "additionalProperties": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "version": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "Management": {
+      "additionalProperties": false,
+      "properties": {
+        "default_group": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "dns_preview": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DNSPlanning"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "legacy": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LegacyPlanning"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "software_nodes": {
+          "items": {
+            "$ref": "#/$defs/SoftwareNode"
+          },
+          "maxItems": 20000,
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "Match": {
+      "additionalProperties": false,
+      "properties": {
+        "address_families": {
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "maxItems": 20000,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "any_destination": {
+          "type": "boolean"
+        },
+        "applications": {
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "maxItems": 20000,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "asns": {
+          "items": {
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 20000,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "carriers": {
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "maxItems": 20000,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "ipv4_cidrs": {
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "maxItems": 20000,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "ipv6_cidrs": {
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "maxItems": 20000,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "regions": {
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "maxItems": 20000,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "source_scope": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "source_scope"
+      ],
+      "type": "object"
+    },
+    "Member": {
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "egress": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "priority": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "egress"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Metadata": {
+      "additionalProperties": false,
+      "properties": {
+        "illustrative_only": {
+          "type": "boolean"
+        },
+        "lifecycle": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "lifecycle"
+      ],
+      "type": "object"
+    },
+    "Node": {
+      "additionalProperties": false,
+      "properties": {
+        "backend": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "capability_digest": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "enabled_for_apply": {
+          "type": "boolean"
+        },
+        "expected_firewall_backend": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "lan_transit_interfaces": {
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "maxItems": 20000,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "management_address": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "role": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "role",
+        "backend"
+      ],
+      "type": "object"
+    },
+    "Policy": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "additionalProperties": false,
+          "properties": {
+            "egress_group": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "match": {
+          "$ref": "#/$defs/Match"
+        },
+        "priority": {
+          "type": "integer"
+        },
+        "terminal": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "enabled",
+        "priority",
+        "match",
+        "action",
+        "terminal"
+      ],
+      "type": "object"
+    },
+    "Probe": {
+      "additionalProperties": false,
+      "properties": {
+        "egress": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "target": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "Publishing": {
+      "additionalProperties": false,
+      "properties": {
+        "auto_apply": {
+          "type": "boolean"
+        },
+        "confirmation_timeout_seconds": {
+          "type": "integer"
+        },
+        "enabled": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "enabled",
+        "auto_apply"
+      ],
+      "type": "object"
+    },
+    "SoftwareNode": {
+      "additionalProperties": false,
+      "properties": {
+        "flow": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "method": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "port": {
+          "type": "integer"
+        },
+        "protocol": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "secret_refs": {
+          "additionalProperties": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "server": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tls_server_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "wireguard": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WireGuardPlanning"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "SourceScope": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "includes": {
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "maxItems": 20000,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "ipv4_cidrs": {
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "maxItems": 20000,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "ipv6_cidrs": {
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "maxItems": 20000,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "vlan_ids": {
+          "items": {
+            "type": "integer"
+          },
+          "maxItems": 20000,
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "Underlay": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "interface": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "route_owner": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "WireGuardPlanning": {
+      "additionalProperties": false,
+      "properties": {
+        "addresses": {
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "maxItems": 20000,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "allowed_ips": {
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "maxItems": 20000,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "dns": {
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "maxItems": 20000,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "keepalive": {
+          "type": "integer"
+        },
+        "listen_port": {
+          "type": "integer"
+        },
+        "mtu": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    }
+  },
+  "$ref": "#/$defs/Config",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Structural schema. hpc validate additionally enforces offline safety, references, normalized domain/CIDR formats, policy conflicts and resource constraints.",
+  "title": "HPC offline PolicyBundle v1alpha1"
+}

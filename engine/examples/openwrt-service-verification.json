@@ -1,0 +1,106 @@
+{
+  "schema": "dwsplit.openwrt-isolated-verification/v1alpha1",
+  "date": "2026-10-16",
+  "mode": "isolated_kernel",
+  "can_apply": false,
+  "production_connected": false,
+  "production_modified": false,
+  "go_native": {
+    "platform": "darwin/arm64",
+    "tests_and_subtests_passed": 204,
+    "race": true,
+    "vet": true
+  },
+  "dwsplit_guarded_regressions": {
+    "passed": 32,
+    "baseline_files_unchanged": 7,
+    "version": "1.4.4"
+  },
+  "linux_openwrt_guest": {
+    "architecture": "arm64",
+    "root_userspace": "OpenWrt 24.10.7 r29197-ab4c7d6af7",
+    "pid1": "procd",
+    "kernel": "Alpine Linux 6.12.112-0-virt",
+    "nftables": "1.1.3",
+    "iproute2": "6.15.0",
+    "root_namespace_interfaces": [
+      "lo"
+    ],
+    "virtual_network_devices": 0,
+    "host_shared_directories": 0,
+    "storage": "private temporary ext4 image only",
+    "full_suite_passed_including_subtests": 49,
+    "full_suite_skipped": 2,
+    "skips": [
+      "socket helper parent",
+      "disk test run separately after suite"
+    ],
+    "dedicated_disk_first_boot": "PASS",
+    "dedicated_disk_second_boot": "PASS",
+    "guest_exit_codes": [
+      0,
+      0
+    ]
+  },
+  "checks": {
+    "independent_procd_processes_and_respawn": true,
+    "controller_SIGKILL_does_not_stop_watchdog": true,
+    "watchdog_restart_handles_overdue_intent": true,
+    "service_stop_retains_guard_and_watchdog": true,
+    "hotplug_reload_use_unified_coordinator": true,
+    "process_restart_preserves_deadline_and_last_known_good": true,
+    "boot_clock_deadline_prevents_wall_clock_extension": true,
+    "nft_write_ahead_before_and_after_recovery": true,
+    "foreign_drift_refused": true,
+    "missing_guard_repaired": true,
+    "idle_checkpoint_not_rewritten": true,
+    "interrupted_legacy_requires_local_recovery": true,
+    "checkpoint_corruption_rejected": true,
+    "ext4_state_survives_vm_cold_boot": true,
+    "previous_boot_identity_rejected_without_network_writes": true,
+    "uci_disable_reload_and_stop_retains_guard_and_watchdog": true
+  },
+  "cross_compiled": [
+    "linux/arm64 CGO_ENABLED=0",
+    "linux/amd64 CGO_ENABLED=0"
+  ],
+  "limits": [
+    "no production transport or installation",
+    "cross-boot topology automatic reconstruction is disabled",
+    "OpenWrt userspace tested with pinned Alpine kernel/tools, not target firmware",
+    "network/UCI reads in legacy bridge remain synthetic",
+    "fw4/NSS/real WAN/WireGuard and full dual stack are unverified",
+    "legacy multistep maintenance interruptions require local recovery",
+    "no claim of zero leakage if external actions remove all safeguards"
+  ],
+  "tested_entry_sha256": "1a1bd1dd7f03329002bab2b15080cbc59e98e5c5a84f26e4500c9007766db005",
+  "logs": [
+    "docs/openwrt-service-tests-20261016.log",
+    "docs/openwrt-reboot-tests-20261016.log"
+  ],
+  "openwrt_overlay_lock": {
+    "schema": "dwsplit.openwrt-isolated-overlay/v1alpha1",
+    "files": [
+      {
+        "path": "etc/config/dwsplit_hpc",
+        "sha256": "ff30eebd603d13a3691fed3e31b0dc5b7bce8fbe26cec6c89639b4cb500ae8ed"
+      },
+      {
+        "path": "etc/hotplug.d/iface/95-dwsplit",
+        "sha256": "2fb78864e4d13f82623dd359da6c037f71d37df4f3465d394db43c13e0251994"
+      },
+      {
+        "path": "etc/init.d/dwsplit",
+        "sha256": "42c1dced89a2e615172fc4bd4b07da1c87d456ca394d3417858090f424b6ffa5"
+      },
+      {
+        "path": "etc/init.d/dwsplit-watchdog",
+        "sha256": "20785f8665a81160ee47dd6d55842d3b7f22815de538a40d60cf4d582601438f"
+      },
+      {
+        "path": "usr/libexec/dwsplit-hpc-common.sh",
+        "sha256": "7ed82bcee3fc11c57a00b05a8dfcd22e73bf94c2734be068022de25355991ca8"
+      }
+    ]
+  }
+}

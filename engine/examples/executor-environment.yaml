@@ -1,0 +1,33 @@
+schema_version: hpc.lab-environment/v1alpha1
+mode: simulation
+node_id: qhora-edge
+boot_id: synthetic-boot-01
+dwsplit_source_digest: sha256:4a39ab1e5b5a2d9215915fb157f0792f0ecc5dcd185bc56ec5138f44f0efc414
+lease:
+  id: synthetic-hpc-lease
+  fencing_token: 7
+  expires_at: "2026-10-16T11:00:00+08:00"
+  namespace: hpc
+  mark_mask: 0x0000ff00
+  table_ids: [200, 201]
+  rule_priority_range: [10000, 10099]
+  hook_priority: -151
+  ingresses: [lan-demo]
+  source_cidrs: [192.0.2.0/24]
+interfaces:
+  - {name: lan-demo, up: true, role: lan}
+  - {name: wan-demo, up: true, role: wan}
+  - {name: wg-demo-us1, up: true, role: tunnel}
+  - {name: wg-demo-us2, up: true, role: tunnel}
+internal_routes:
+  - {prefix: 192.0.2.0/24, type: unicast, interface: lan-demo, metric: 0}
+protected_destinations: [203.0.113.240/32, 203.0.113.241/32]
+main_default_interface: wan-demo
+bindings:
+  - {egress: us-wg-01, mark: 0x100, table_id: 200, rule_priority: 10000, interface: wg-demo-us1}
+  - {egress: us-wg-02, mark: 0x200, table_id: 201, rule_priority: 10001, interface: wg-demo-us2}
+dwsplit_sets:
+  - {mark: 101, cidrs: [198.51.100.0/25]}
+  - {mark: 102, cidrs: [198.51.100.128/25]}
+reserved_tables: [51821]
+reserved_rule_priorities: [89]

@@ -1,0 +1,556 @@
+{
+  "schema_version": "homelab.dns-fixtures/v1alpha1",
+  "contract_version": "homelab.dns-preview/v1alpha1",
+  "purpose": "Offline adapter/UI contract examples only; not PolicyBundle files, not generated results, not executable AGH configurations.",
+  "fixture_provenance": "synthetic_documentation_only",
+  "patch_semantics": {
+    "objects": "recursive_override",
+    "arrays": "replace_entire_array",
+    "scalars": "replace",
+    "null": "explicit_unknown_not_delete"
+  },
+  "invariants": {
+    "output_schema_version": "homelab.dns-preview/v1alpha1",
+    "mode": "offline",
+    "can_apply": false,
+    "semantic_scope": "uniform_dns_only",
+    "observed_state": "unknown",
+    "network_calls": 0,
+    "credential_reads": 0,
+    "runtime_writes": 0
+  },
+  "digest_expectations": {
+    "config_digest_equals_enclosing_business_config_digest": true,
+    "business_plan_digest_equals_enclosing_plan_digest": true,
+    "dns_edits_change_parent_config_digest": true,
+    "digest_is_not_runtime_verification": true,
+    "when": "enclosing_valid_business_plan_is_available"
+  },
+  "common_diagnostic_codes_for_non_invalid": [
+    "dns_offline_only",
+    "dns_runtime_unverified",
+    "dns_client_identity_not_preserved",
+    "dns_event_binding_unimplemented",
+    "dns_ttl_lifecycle_unimplemented",
+    "dns_lease_binding_unimplemented",
+    "dns_restart_restore_unimplemented",
+    "dns_response_ack_unimplemented",
+    "dns_fail_closed_unverified",
+    "dns_unclassified_uses_domestic_default",
+    "dns_illustrative_only",
+    "dns_ipv6_data_plane_unverified"
+  ],
+  "base_input": {
+    "profile_id": "uniform-lab",
+    "scope": "uniform",
+    "address_family": "ipv4",
+    "default_action": "domestic_default",
+    "domestic_upstreams": [
+      {
+        "id": "domestic-a",
+        "address": "198.51.100.53",
+        "port": 53,
+        "transport": "udp",
+        "provenance": "documentation_only"
+      },
+      {
+        "id": "domestic-b",
+        "address": "203.0.113.53",
+        "port": 53,
+        "transport": "udp",
+        "provenance": "documentation_only"
+      }
+    ],
+    "upstream_mode": "load_balance",
+    "service_endpoint": {
+      "id": "sdwan-dns-lab",
+      "address": "192.0.2.53",
+      "port": 53,
+      "transport": "tcp",
+      "provenance": "documentation_only"
+    },
+    "managed_routes": [
+      {
+        "id": "ai",
+        "domains": {
+          "exact": [],
+          "suffix": [
+            "ai.example"
+          ],
+          "exclude": []
+        },
+        "source_scope_ids": [],
+        "query_conditions": {
+          "destination_cidrs": [],
+          "asns": [],
+          "regions": []
+        },
+        "resolver_ref": "sdwan-dns-lab",
+        "business_rule_refs": [
+          "ai-business"
+        ]
+      },
+      {
+        "id": "media",
+        "domains": {
+          "exact": [],
+          "suffix": [
+            "media.example"
+          ],
+          "exclude": []
+        },
+        "source_scope_ids": [],
+        "query_conditions": {
+          "destination_cidrs": [],
+          "asns": [],
+          "regions": []
+        },
+        "resolver_ref": "sdwan-dns-lab",
+        "business_rule_refs": [
+          "media-business"
+        ]
+      }
+    ],
+    "local_namespaces": [
+      "home.arpa",
+      "lan",
+      "local"
+    ],
+    "local_records": [
+      {
+        "id": "nas-a",
+        "name": "nas.home.arpa",
+        "type": "A",
+        "value": "192.0.2.10"
+      },
+      {
+        "id": "nas-ptr",
+        "name": "10.2.0.192.in-addr.arpa",
+        "type": "PTR",
+        "value": "nas.home.arpa."
+      }
+    ],
+    "unknown_local_action": "nxdomain",
+    "private_ptr_mode": "local_only",
+    "cache": {
+      "enabled": true,
+      "size_bytes": 4194304,
+      "ttl_policy": "respect_upstream",
+      "serve_stale": false
+    },
+    "fallback_upstreams": [],
+    "strict_managed_failure": true,
+    "requirements": {
+      "original_client_identity": false,
+      "response_ack": false,
+      "restart_restore": false,
+      "dhcp_lease_binding": false,
+      "dynamic_ip_bindings": false,
+      "shared_ip_distinct_actions": false
+    },
+    "target_agh_version": "v0.107.79"
+  },
+  "cases": [
+    {
+      "id": "uniform_suffix_preview",
+      "description": "Uniform DNS-only intent; documentation addresses; local A/PTR remain local. No runtime guarantee.",
+      "input_patch": {},
+      "expected": {
+        "projection_status": "rendered",
+        "agh_fragment": {
+          "dns": {
+            "upstream_dns": [
+              "198.51.100.53",
+              "203.0.113.53",
+              "[/ai.example/media.example/]tcp://192.0.2.53:53"
+            ],
+            "fallback_dns": [],
+            "upstream_mode": "load_balance",
+            "cache_enabled": true,
+            "cache_size": 4194304,
+            "cache_ttl_min": 0,
+            "cache_ttl_max": 0,
+            "cache_optimistic": false,
+            "use_private_ptr_resolvers": false,
+            "hostsfile_enabled": false
+          },
+          "user_rules": [
+            "||home.arpa^",
+            "||lan^",
+            "||local^",
+            "@@||nas.home.arpa^",
+            "||10.2.0.192.in-addr.arpa^$dnsrewrite=NOERROR;PTR;nas.home.arpa."
+          ],
+          "filtering": {
+            "rewrites": [
+              {
+                "domain": "nas.home.arpa",
+                "answer": "192.0.2.10",
+                "enabled": true
+              }
+            ]
+          }
+        },
+        "required_diagnostic_codes": [],
+        "forbidden_upstream_lines": []
+      }
+    },
+    {
+      "id": "unknown_service_endpoint",
+      "description": "Missing address/port must stay unknown, not use NAS/QHora/historical lab defaults.",
+      "input_patch": {
+        "service_endpoint": {
+          "address": null,
+          "port": null,
+          "provenance": "unresolved"
+        }
+      },
+      "expected": {
+        "projection_status": "symbolic_only",
+        "agh_fragment": null,
+        "required_diagnostic_codes": [
+          "dns_endpoint_unresolved"
+        ],
+        "forbidden_upstream_lines": []
+      }
+    },
+    {
+      "id": "exact_domain_not_suffix",
+      "description": "Do not broaden exact login.ai.example into its descendants.",
+      "input_patch": {
+        "managed_routes": [
+          {
+            "id": "login",
+            "domains": {
+              "exact": [
+                "login.ai.example"
+              ],
+              "suffix": [],
+              "exclude": []
+            },
+            "source_scope_ids": [],
+            "query_conditions": {
+              "destination_cidrs": [],
+              "asns": [],
+              "regions": []
+            },
+            "resolver_ref": "sdwan-dns-lab",
+            "business_rule_refs": [
+              "login-business"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "projection_status": "unsupported",
+        "agh_fragment": null,
+        "required_diagnostic_codes": [
+          "dns_exact_projection_unsupported"
+        ],
+        "forbidden_upstream_lines": [
+          "[/login.ai.example/]tcp://192.0.2.53:53"
+        ]
+      }
+    },
+    {
+      "id": "suffix_exclusion_not_dropped",
+      "description": "Do not drop ads.ai.example exclusion or synthesize a default-server exception without proving equivalence.",
+      "input_patch": {
+        "managed_routes": [
+          {
+            "id": "ai",
+            "domains": {
+              "exact": [],
+              "suffix": [
+                "ai.example"
+              ],
+              "exclude": [
+                "ads.ai.example"
+              ]
+            },
+            "source_scope_ids": [],
+            "query_conditions": {
+              "destination_cidrs": [],
+              "asns": [],
+              "regions": []
+            },
+            "resolver_ref": "sdwan-dns-lab",
+            "business_rule_refs": [
+              "ai-business"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "projection_status": "unsupported",
+        "agh_fragment": null,
+        "required_diagnostic_codes": [
+          "dns_exclusion_projection_unsupported"
+        ],
+        "forbidden_upstream_lines": [
+          "[/ai.example/]tcp://192.0.2.53:53"
+        ]
+      }
+    },
+    {
+      "id": "source_and_domain_not_global",
+      "description": "A client-a AND ai.example request cannot turn into a source-free family-wide DNS rule.",
+      "input_patch": {
+        "managed_routes": [
+          {
+            "id": "ai",
+            "domains": {
+              "exact": [],
+              "suffix": [
+                "ai.example"
+              ],
+              "exclude": []
+            },
+            "source_scope_ids": [
+              "client-a"
+            ],
+            "query_conditions": {
+              "destination_cidrs": [],
+              "asns": [],
+              "regions": []
+            },
+            "resolver_ref": "sdwan-dns-lab",
+            "business_rule_refs": [
+              "ai-business"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "projection_status": "unsupported",
+        "agh_fragment": null,
+        "required_diagnostic_codes": [
+          "dns_source_domain_projection_unsupported"
+        ],
+        "forbidden_upstream_lines": [
+          "[/ai.example/]tcp://192.0.2.53:53"
+        ]
+      }
+    },
+    {
+      "id": "ordered_parent_child_not_longest_match",
+      "description": "Preserve first-match business intent: earlier parent sent to core, later child requests domestic; do not silently impose AGH longest-match.",
+      "input_patch": {
+        "managed_routes": [
+          {
+            "id": "parent",
+            "domains": {
+              "exact": [],
+              "suffix": [
+                "ai.example"
+              ],
+              "exclude": []
+            },
+            "source_scope_ids": [],
+            "query_conditions": {
+              "destination_cidrs": [],
+              "asns": [],
+              "regions": []
+            },
+            "resolver_ref": "sdwan-dns-lab",
+            "business_rule_refs": [
+              "parent-business"
+            ],
+            "business_priority": 200
+          },
+          {
+            "id": "child",
+            "domains": {
+              "exact": [],
+              "suffix": [
+                "login.ai.example"
+              ],
+              "exclude": []
+            },
+            "source_scope_ids": [],
+            "query_conditions": {
+              "destination_cidrs": [],
+              "asns": [],
+              "regions": []
+            },
+            "resolver_ref": "domestic-default",
+            "business_rule_refs": [
+              "child-business"
+            ],
+            "business_priority": 300
+          }
+        ]
+      },
+      "expected": {
+        "projection_status": "unsupported",
+        "agh_fragment": null,
+        "required_diagnostic_codes": [
+          "dns_order_projection_unsupported"
+        ],
+        "forbidden_upstream_lines": [
+          "[/login.ai.example/]#"
+        ]
+      }
+    },
+    {
+      "id": "destination_attributes_unknown_during_query",
+      "description": "Destination ASN/region are unavailable DNS-query predicates, not proof of application or server country.",
+      "input_patch": {
+        "managed_routes": [
+          {
+            "id": "ai",
+            "domains": {
+              "exact": [],
+              "suffix": [
+                "ai.example"
+              ],
+              "exclude": []
+            },
+            "source_scope_ids": [],
+            "query_conditions": {
+              "destination_cidrs": [],
+              "asns": [
+                64500
+              ],
+              "regions": [
+                "JP"
+              ]
+            },
+            "resolver_ref": "sdwan-dns-lab",
+            "business_rule_refs": [
+              "ai-business"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "projection_status": "unsupported",
+        "agh_fragment": null,
+        "required_diagnostic_codes": [
+          "dns_query_attributes_unknown"
+        ],
+        "forbidden_upstream_lines": []
+      }
+    },
+    {
+      "id": "shared_ip_distinct_actions",
+      "description": "Requested source-scoped dynamic bindings for conflicting shared-IP domains are not implemented; never last-writer-wins.",
+      "input_patch": {
+        "requirements": {
+          "dynamic_ip_bindings": true,
+          "shared_ip_distinct_actions": true
+        }
+      },
+      "expected": {
+        "projection_status": "unsupported",
+        "agh_fragment": null,
+        "required_diagnostic_codes": [
+          "dns_shared_ip_ambiguity_unsupported",
+          "dns_event_binding_unimplemented",
+          "dns_required_capability_unimplemented"
+        ],
+        "forbidden_upstream_lines": []
+      }
+    },
+    {
+      "id": "strict_managed_with_domestic_fallback",
+      "description": "A strict managed request and a domestic/global fallback are contradictory; do not silently remove the fallback.",
+      "input_patch": {
+        "fallback_upstreams": [
+          {
+            "id": "fallback-domestic",
+            "address": "203.0.113.54",
+            "port": 53,
+            "transport": "udp",
+            "provenance": "documentation_only"
+          }
+        ]
+      },
+      "expected": {
+        "projection_status": "invalid",
+        "agh_fragment": null,
+        "required_diagnostic_codes": [
+          "dns_strict_fallback_conflict"
+        ],
+        "forbidden_upstream_lines": []
+      }
+    },
+    {
+      "id": "strict_identity_ack_restore_not_implemented",
+      "description": "Do not claim original device identity, DHCP-generation binding, response ACK or restart restore from static configuration.",
+      "input_patch": {
+        "requirements": {
+          "original_client_identity": true,
+          "response_ack": true,
+          "restart_restore": true,
+          "dhcp_lease_binding": true
+        }
+      },
+      "expected": {
+        "projection_status": "unsupported",
+        "agh_fragment": null,
+        "required_diagnostic_codes": [
+          "dns_client_identity_not_preserved",
+          "dns_response_ack_unimplemented",
+          "dns_restart_restore_unimplemented",
+          "dns_lease_binding_unimplemented",
+          "dns_required_capability_unimplemented"
+        ],
+        "forbidden_upstream_lines": []
+      }
+    },
+    {
+      "id": "local_namespace_cannot_be_remote",
+      "description": "A remote service route must not include protected home.arpa.",
+      "input_patch": {
+        "managed_routes": [
+          {
+            "id": "local-conflict",
+            "domains": {
+              "exact": [],
+              "suffix": [
+                "home.arpa"
+              ],
+              "exclude": []
+            },
+            "source_scope_ids": [],
+            "query_conditions": {
+              "destination_cidrs": [],
+              "asns": [],
+              "regions": []
+            },
+            "resolver_ref": "sdwan-dns-lab",
+            "business_rule_refs": [
+              "local-conflict-business"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "projection_status": "invalid",
+        "agh_fragment": null,
+        "required_diagnostic_codes": [
+          "dns_local_namespace_conflict"
+        ],
+        "forbidden_upstream_lines": []
+      }
+    },
+    {
+      "id": "stale_cache_not_a_restore_fix",
+      "description": "Serving stale answers must not be represented as preserving TTL or repairing post-restart route associations.",
+      "input_patch": {
+        "cache": {
+          "serve_stale": true
+        }
+      },
+      "expected": {
+        "projection_status": "unsupported",
+        "agh_fragment": null,
+        "required_diagnostic_codes": [
+          "dns_ttl_override_unsupported"
+        ],
+        "forbidden_upstream_lines": []
+      }
+    }
+  ]
+}

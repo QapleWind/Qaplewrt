@@ -1,0 +1,612 @@
+{
+  "schema_version": "hpc.plan/v1alpha1",
+  "mode": "offline",
+  "can_apply": false,
+  "config_version": "demo-v1",
+  "config_digest": "sha256:8b0a7a5a5b286cfad399e995d3031e4de11eb5c06f5eec38d6287a6c28fecb7d",
+  "digest": "sha256:b5f32bacb8afcd76255cf5bcb7f4455ec48a7d2161d09353944651667b44b1e8",
+  "state": "compiled_offline",
+  "blockers": [
+    {
+      "severity": "blocker",
+      "code": "dns_projection_unverified",
+      "path": "applications.chatgpt",
+      "message": "nftset projection, shared IP conflicts, DNS cache and TTL lifecycle require target-version validation"
+    },
+    {
+      "severity": "blocker",
+      "code": "dns_projection_unverified",
+      "path": "applications.youtube",
+      "message": "nftset projection, shared IP conflicts, DNS cache and TTL lifecycle require target-version validation"
+    },
+    {
+      "severity": "blocker",
+      "code": "offline_only",
+      "path": "controller",
+      "message": "offline/read_only/publishing disabled; this binary has no deploy or device execution capability"
+    },
+    {
+      "severity": "blocker",
+      "code": "dns_path_unverified",
+      "path": "dns",
+      "message": "DNS ingress and source identity are not verified"
+    },
+    {
+      "severity": "blocker",
+      "code": "egress_unresolved",
+      "path": "egresses.us-wg-01",
+      "message": "member is disabled or lacks interface, endpoint reference or explicit protocol families"
+    },
+    {
+      "severity": "blocker",
+      "code": "mark_unallocated",
+      "path": "egresses.us-wg-01",
+      "message": "member has no explicit mark encoding"
+    },
+    {
+      "severity": "blocker",
+      "code": "egress_unresolved",
+      "path": "egresses.us-wg-02",
+      "message": "member is disabled or lacks interface, endpoint reference or explicit protocol families"
+    },
+    {
+      "severity": "blocker",
+      "code": "mark_unallocated",
+      "path": "egresses.us-wg-02",
+      "message": "member has no explicit mark encoding"
+    },
+    {
+      "severity": "blocker",
+      "code": "backend_unimplemented",
+      "path": "execution",
+      "message": "device backend, capability verification, drift checks and local rollback are not implemented"
+    },
+    {
+      "severity": "blocker",
+      "code": "dwsplit_contract_unverified",
+      "path": "execution.dwsplit_contract",
+      "message": "existing ownership, mark preservation and policy skip contract are unverified"
+    },
+    {
+      "severity": "blocker",
+      "code": "resource_lease_missing",
+      "path": "execution.resource_lease",
+      "message": "requires verified mask, route tables, rule range, hook priority and namespace; nothing is allocated automatically"
+    },
+    {
+      "severity": "blocker",
+      "code": "rollout_incomplete",
+      "path": "execution.rollout",
+      "message": "canary scope, local rollback and post-apply verification are required"
+    },
+    {
+      "severity": "blocker",
+      "code": "illustrative_only",
+      "path": "metadata",
+      "message": "example configuration is not deployment inventory"
+    },
+    {
+      "severity": "blocker",
+      "code": "node_capability_unverified",
+      "path": "nodes.qhora-edge",
+      "message": "native nftables capability digest, transit interfaces and backend are not confirmed"
+    },
+    {
+      "severity": "blocker",
+      "code": "source_unresolved",
+      "path": "policies.ai-to-us",
+      "message": "source scope or an included scope lacks ipv4 prefixes; VLAN ID does not imply subnet"
+    },
+    {
+      "severity": "blocker",
+      "code": "source_unresolved",
+      "path": "policies.ai-to-us",
+      "message": "source scope or an included scope lacks ipv6 prefixes; VLAN ID does not imply subnet"
+    },
+    {
+      "severity": "blocker",
+      "code": "source_unresolved",
+      "path": "policies.default-preserve",
+      "message": "source scope or an included scope lacks ipv4 prefixes; VLAN ID does not imply subnet"
+    },
+    {
+      "severity": "blocker",
+      "code": "source_unresolved",
+      "path": "policies.default-preserve",
+      "message": "source scope or an included scope lacks ipv6 prefixes; VLAN ID does not imply subnet"
+    },
+    {
+      "severity": "blocker",
+      "code": "underlay_unresolved",
+      "path": "underlays.wan-telecom",
+      "message": "physical interface is unknown"
+    },
+    {
+      "severity": "blocker",
+      "code": "underlay_unresolved",
+      "path": "underlays.wan-unicom",
+      "message": "physical interface is unknown"
+    }
+  ],
+  "diagnostics": [],
+  "resources": [
+    {
+      "kind": "application_classifier",
+      "id": "chatgpt",
+      "owner": "hpc",
+      "desired": {
+        "id": "chatgpt",
+        "category": "ai",
+        "domains": {
+          "exact": [],
+          "suffix": [
+            "chatgpt.com",
+            "openai.com"
+          ],
+          "exclude": []
+        },
+        "ipv4_cidrs": [],
+        "ipv6_cidrs": [],
+        "asns": [],
+        "source": "manually_reviewed_example",
+        "coverage": "incomplete_example"
+      }
+    },
+    {
+      "kind": "application_classifier",
+      "id": "youtube",
+      "owner": "hpc",
+      "desired": {
+        "id": "youtube",
+        "category": "video",
+        "domains": {
+          "exact": [],
+          "suffix": [
+            "googlevideo.com",
+            "youtube.com"
+          ],
+          "exclude": []
+        },
+        "ipv4_cidrs": [],
+        "ipv6_cidrs": [],
+        "asns": [],
+        "source": "manually_reviewed_example",
+        "coverage": "incomplete_example"
+      }
+    },
+    {
+      "kind": "dns_binding_intent",
+      "id": "chatgpt",
+      "owner": "local-dns-adapter",
+      "desired": {
+        "exact": [],
+        "suffix": [
+          "chatgpt.com",
+          "openai.com"
+        ],
+        "exclude": []
+      }
+    },
+    {
+      "kind": "dns_binding_intent",
+      "id": "youtube",
+      "owner": "local-dns-adapter",
+      "desired": {
+        "exact": [],
+        "suffix": [
+          "googlevideo.com",
+          "youtube.com"
+        ],
+        "exclude": []
+      }
+    },
+    {
+      "kind": "dns_contract",
+      "id": "controller",
+      "owner": "local-dns-adapter",
+      "desired": {
+        "mode": "qhora_dnsmasq_then_agh_candidate",
+        "front_resolver_node": "qhora-edge",
+        "front_listen_addresses": [],
+        "agh_upstreams": [],
+        "nftset_owner": "qhora-edge",
+        "event_adapter": "disabled",
+        "client_identity_source": "direct_dns_ingress_if_verified",
+        "ttl_strategy": "requires_target_version_validation",
+        "fallback_mode": "requires_explicit_choice"
+      }
+    },
+    {
+      "kind": "egress_group",
+      "id": "domestic",
+      "owner": "hpc",
+      "desired": {
+        "id": "domestic",
+        "selector": "delegate_dwsplit",
+        "members": [
+          {
+            "egress": "existing-domestic",
+            "priority": 0
+          }
+        ],
+        "fail_action": "preserve_existing_behavior",
+        "allow_direct_fallback": false
+      }
+    },
+    {
+      "kind": "egress_group",
+      "id": "legacy-default",
+      "owner": "hpc",
+      "desired": {
+        "id": "legacy-default",
+        "selector": "fixed",
+        "members": [
+          {
+            "egress": "existing-default",
+            "priority": 0
+          }
+        ],
+        "fail_action": "preserve_existing_behavior",
+        "allow_direct_fallback": false
+      }
+    },
+    {
+      "kind": "egress_group",
+      "id": "us-ai",
+      "owner": "hpc",
+      "desired": {
+        "id": "us-ai",
+        "selector": "priority_failover",
+        "members": [
+          {
+            "egress": "us-wg-01",
+            "priority": 10
+          },
+          {
+            "egress": "us-wg-02",
+            "priority": 20
+          }
+        ],
+        "fail_action": "block",
+        "allow_direct_fallback": false
+      }
+    },
+    {
+      "kind": "egress_intent",
+      "id": "existing-default",
+      "owner": "existing_configuration",
+      "desired": {
+        "id": "existing-default",
+        "type": "legacy_default",
+        "adapter": "",
+        "node": "qhora-edge",
+        "ownership": "existing_configuration",
+        "enabled": false,
+        "interface": "",
+        "endpoint_secret_ref": "",
+        "underlay": "",
+        "region_label": "",
+        "address_families": []
+      }
+    },
+    {
+      "kind": "egress_intent",
+      "id": "existing-domestic",
+      "owner": "existing_configuration",
+      "desired": {
+        "id": "existing-domestic",
+        "type": "delegated",
+        "adapter": "dwsplit",
+        "node": "qhora-edge",
+        "ownership": "existing_configuration",
+        "enabled": false,
+        "interface": "",
+        "endpoint_secret_ref": "",
+        "underlay": "",
+        "region_label": "",
+        "address_families": []
+      }
+    },
+    {
+      "kind": "egress_intent",
+      "id": "us-wg-01",
+      "owner": "",
+      "desired": {
+        "id": "us-wg-01",
+        "type": "wireguard",
+        "adapter": "",
+        "node": "qhora-edge",
+        "ownership": "",
+        "enabled": false,
+        "interface": "",
+        "endpoint_secret_ref": "",
+        "underlay": "wan-telecom",
+        "region_label": "US",
+        "address_families": []
+      }
+    },
+    {
+      "kind": "egress_intent",
+      "id": "us-wg-02",
+      "owner": "",
+      "desired": {
+        "id": "us-wg-02",
+        "type": "wireguard",
+        "adapter": "",
+        "node": "qhora-edge",
+        "ownership": "",
+        "enabled": false,
+        "interface": "",
+        "endpoint_secret_ref": "",
+        "underlay": "wan-unicom",
+        "region_label": "US",
+        "address_families": []
+      }
+    },
+    {
+      "kind": "execution_contract",
+      "id": "controller",
+      "owner": "hpc",
+      "desired": {
+        "resource_namespace": "hpc",
+        "resource_lease": {
+          "verified": false,
+          "mark_mask": null,
+          "mark_values": {},
+          "route_table_ids": [],
+          "ip_rule_priority_range": [],
+          "nft_hook_priority": null
+        },
+        "dwsplit_contract": {
+          "implementation_version": "",
+          "explicit_policy_skip_verified": false
+        },
+        "conntrack": {
+          "pin_existing_flows": true,
+          "global_flush_allowed": false
+        },
+        "rollout": {
+          "canary_source_scope": "",
+          "require_local_rollback": true,
+          "require_post_apply_verification": true
+        }
+      }
+    },
+    {
+      "kind": "health_contract",
+      "id": "controller",
+      "owner": "future-local-executor",
+      "desired": {
+        "executor": "qhora_local_candidate",
+        "interval_seconds": 5,
+        "failures_to_down": 3,
+        "successes_to_up": 5,
+        "hold_down_seconds": 60,
+        "probes": []
+      }
+    },
+    {
+      "kind": "node",
+      "id": "qhora-edge",
+      "owner": "inventory",
+      "desired": {
+        "id": "qhora-edge",
+        "role": "edge",
+        "backend": "nftables_native_candidate",
+        "enabled_for_apply": false,
+        "management_address": "",
+        "capability_digest": "",
+        "expected_firewall_backend": "",
+        "lan_transit_interfaces": []
+      }
+    },
+    {
+      "kind": "policy_rule",
+      "id": "ai-to-us",
+      "owner": "hpc",
+      "desired": {
+        "policy": {
+          "id": "ai-to-us",
+          "enabled": true,
+          "priority": 400,
+          "match": {
+            "source_scope": "all-managed",
+            "applications": [
+              "chatgpt"
+            ],
+            "address_families": [
+              "ipv4",
+              "ipv6"
+            ],
+            "any_destination": false,
+            "ipv4_cidrs": [],
+            "ipv6_cidrs": [],
+            "asns": [],
+            "regions": [],
+            "carriers": []
+          },
+          "action": {
+            "egress_group": "us-ai"
+          },
+          "terminal": true
+        },
+        "source_ipv4": [],
+        "source_ipv6": [],
+        "destination_semantics": "source AND family AND (any_destination OR application OR cidr OR asn OR region OR carrier); excludes apply only to domain evidence"
+      }
+    },
+    {
+      "kind": "policy_rule",
+      "id": "default-preserve",
+      "owner": "hpc",
+      "desired": {
+        "policy": {
+          "id": "default-preserve",
+          "enabled": true,
+          "priority": 900,
+          "match": {
+            "source_scope": "all-managed",
+            "applications": [],
+            "address_families": [],
+            "any_destination": true,
+            "ipv4_cidrs": [],
+            "ipv6_cidrs": [],
+            "asns": [],
+            "regions": [],
+            "carriers": []
+          },
+          "action": {
+            "egress_group": "legacy-default"
+          },
+          "terminal": true
+        },
+        "source_ipv4": [],
+        "source_ipv6": [],
+        "destination_semantics": "source AND family AND (any_destination OR application OR cidr OR asn OR region OR carrier); excludes apply only to domain evidence"
+      }
+    },
+    {
+      "kind": "source_scope",
+      "id": "all-managed",
+      "owner": "hpc",
+      "desired": {
+        "id": "all-managed",
+        "vlan_ids": [
+          46,
+          87,
+          159,
+          1001
+        ],
+        "ipv4_cidrs": [],
+        "ipv6_cidrs": [],
+        "includes": []
+      }
+    },
+    {
+      "kind": "source_scope",
+      "id": "vlan1001",
+      "owner": "hpc",
+      "desired": {
+        "id": "vlan1001",
+        "vlan_ids": [
+          1001
+        ],
+        "ipv4_cidrs": [],
+        "ipv6_cidrs": [],
+        "includes": []
+      }
+    },
+    {
+      "kind": "source_scope",
+      "id": "vlan159",
+      "owner": "hpc",
+      "desired": {
+        "id": "vlan159",
+        "vlan_ids": [
+          159
+        ],
+        "ipv4_cidrs": [],
+        "ipv6_cidrs": [],
+        "includes": []
+      }
+    },
+    {
+      "kind": "source_scope",
+      "id": "vlan46",
+      "owner": "hpc",
+      "desired": {
+        "id": "vlan46",
+        "vlan_ids": [
+          46
+        ],
+        "ipv4_cidrs": [],
+        "ipv6_cidrs": [],
+        "includes": []
+      }
+    },
+    {
+      "kind": "source_scope",
+      "id": "vlan87",
+      "owner": "hpc",
+      "desired": {
+        "id": "vlan87",
+        "vlan_ids": [
+          87
+        ],
+        "ipv4_cidrs": [],
+        "ipv6_cidrs": [],
+        "includes": []
+      }
+    },
+    {
+      "kind": "target_set_intent",
+      "id": "chatgpt/ipv4",
+      "owner": "hpc-declaration/local-dns-elements",
+      "desired": {
+        "family": "ipv4",
+        "static_cidrs": [],
+        "dynamic_dns": true,
+        "ttl_strategy": "requires_target_version_validation"
+      }
+    },
+    {
+      "kind": "target_set_intent",
+      "id": "chatgpt/ipv6",
+      "owner": "hpc-declaration/local-dns-elements",
+      "desired": {
+        "family": "ipv6",
+        "static_cidrs": [],
+        "dynamic_dns": true,
+        "ttl_strategy": "requires_target_version_validation"
+      }
+    },
+    {
+      "kind": "target_set_intent",
+      "id": "youtube/ipv4",
+      "owner": "hpc-declaration/local-dns-elements",
+      "desired": {
+        "family": "ipv4",
+        "static_cidrs": [],
+        "dynamic_dns": true,
+        "ttl_strategy": "requires_target_version_validation"
+      }
+    },
+    {
+      "kind": "target_set_intent",
+      "id": "youtube/ipv6",
+      "owner": "hpc-declaration/local-dns-elements",
+      "desired": {
+        "family": "ipv6",
+        "static_cidrs": [],
+        "dynamic_dns": true,
+        "ttl_strategy": "requires_target_version_validation"
+      }
+    },
+    {
+      "kind": "underlay_intent",
+      "id": "wan-telecom",
+      "owner": "existing_configuration",
+      "desired": {
+        "id": "wan-telecom",
+        "interface": "",
+        "route_owner": "existing_configuration"
+      }
+    },
+    {
+      "kind": "underlay_intent",
+      "id": "wan-unicom",
+      "owner": "existing_configuration",
+      "desired": {
+        "id": "wan-unicom",
+        "interface": "",
+        "route_owner": "existing_configuration"
+      }
+    }
+  ],
+  "limitations": [
+    "此计划是后端中间表示，不是 nft、ip rule、DNS 或设备可执行脚本。",
+    "期望状态已编译；applied/verified 均未知。资源、拓扑、dwsplit 和 NSS 未经实机验证。",
+    "DNS 名称不能无损投影为全局目标 IP 集合；共享 IP、排除项、缓存与首连接时序需后续适配验证。",
+    "失败动作是策略意图；尚未生成或验证阻断路由、防火墙保障、回程、NAT、endpoint 和本地回滚。"
+  ]
+}
