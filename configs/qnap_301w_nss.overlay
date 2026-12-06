@@ -8,6 +8,25 @@ CONFIG_TARGET_qualcommax=y
 CONFIG_TARGET_qualcommax_ipq807x=y
 CONFIG_TARGET_qualcommax_ipq807x_DEVICE_qnap_301w=y
 
+# --- Generate Reusable ImageBuilder (2-min rebuilds later) ---
+CONFIG_IB=y
+# CONFIG_IB_STANDALONE is not set
+
+# --- Prune Heavy Seed Extras (Faster Build & Leaner Image) ---
+# CONFIG_COLLECT_KERNEL_DEBUG is not set
+# CONFIG_PACKAGE_luci-app-sqm is not set
+# CONFIG_PACKAGE_sqm-scripts-nss is not set
+# CONFIG_PACKAGE_luci-app-statistics is not set
+# CONFIG_PACKAGE_luci-app-acme is not set
+# CONFIG_PACKAGE_luci-app-watchcat is not set
+# CONFIG_PACKAGE_luci-app-nlbwmon is not set
+# CONFIG_PACKAGE_kmod-fs-vfat is not set
+# CONFIG_PACKAGE_kmod-fs-ntfs3 is not set
+# CONFIG_PACKAGE_kmod-usb-storage is not set
+# CONFIG_PACKAGE_rsync is not set
+# CONFIG_PACKAGE_pigz is not set
+# CONFIG_PACKAGE_tar is not set
+
 # --- Disable All Wireless (Pure Wired Gateway, saves ~150-250MB RAM) ---
 # CONFIG_ATH11K_NSS_SUPPORT is not set
 # CONFIG_ATH11K_NSS_MESH_SUPPORT is not set

@@ -64,12 +64,21 @@ jobs:
             -o ../files/usr/sbin/sdwan-engine ./cmd/sdwan-engine
           ls -lh ../files/usr/sbin/sdwan-engine
 
-      - name: Clone pinned qosmio/openwrt-ipq (24.10-nss)
+      - name: Clone pinned qosmio/openwrt-ipq (main-nss)
         run: |
           git clone --branch "${OPENWRT_BRANCH}" --single-branch "${OPENWRT_REPO}" openwrt
           cd openwrt
           git checkout "${OPENWRT_COMMIT}"
           git log -1 --oneline
+          cat <<'EOF' > feeds.conf
+          src-git packages https://github.com/openwrt/packages.git^0441b6266704ab0c1e8430c08a1abf0fceff7281
+          src-git luci https://github.com/openwrt/luci.git^1583b0964af74afd3dbf27252a8016c94bf23632
+          src-git routing https://github.com/openwrt/routing.git^6ea029dcc96645836d34dbed56c05e7468916fdc
+          src-git telephony https://github.com/openwrt/telephony.git^4d8d33a023b24c52cd9443b9dc201fbdfe9c6aef
+          src-git video https://github.com/openwrt/video.git^d47edc891a05e0bd32c8e3d6770594cefd7c03e6
+          src-git nss_packages https://github.com/qosmio/nss-packages.git;NSS-12.5-K6.x
+          src-git sqm_scripts_nss https://github.com/qosmio/sqm-scripts-nss.git
+          EOF
 
       - name: Restore OpenWrt download cache
         if: inputs.enable_ccache != 'false'
@@ -105,13 +114,15 @@ jobs:
 
       - name: Collect firmware artifacts
         run: |
-          mkdir -p out
+          mkdir -p out out-ib
           cp -v openwrt/bin/targets/qualcommax/ipq807x/*qnap_301w* out/
           cp -v openwrt/bin/targets/qualcommax/ipq807x/sha256sums out/ || true
           cp -v openwrt/.config out/qaplewrt-final.config
           cp -v files/usr/sbin/sdwan-engine out/sdwan-engine-linux-arm64
           (cd out && sha256sum * > QapleWrt-SHA256SUMS.txt)
           ls -lh out/
+          cp -v openwrt/bin/targets/qualcommax/ipq807x/*imagebuilder*.tar.* out-ib/ || true
+          ls -lh out-ib/
 
       - name: Upload firmware artifacts
         uses: actions/upload-artifact@v4
@@ -119,3 +130,11 @@ jobs:
           name: QapleWrt-qnap_301w-nss
           path: out/*
           retention-days: 30
+
+      - name: Upload ImageBuilder artifact
+        if: hashFiles('out-ib/*imagebuilder*') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: QapleWrt-qnap_301w-nss-imagebuilder
+          path: out-ib/*
+          retention-days: 90
