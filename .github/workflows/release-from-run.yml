@@ -1,0 +1,52 @@
+name: Publish Release from Build Run
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Workflow run ID to export"
+        required: false
+        default: "47637605177"
+        type: string
+      tag:
+        description: "Release tag name"
+        required: false
+        default: "v0.1.0"
+        type: string
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download built firmware artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p dl release
+          gh run download "${{ inputs.run_id }}" --repo "${{ github.repository }}" -n QapleWrt-qnap_301w-nss -D dl
+          ls -lh dl/
+
+      - name: Split kernel.bin and rootfs.bin
+        run: |
+          SYSUPG=$(ls dl/*qnap_301w-squashfs-sysupgrade.bin | head -n 1)
+          tar -xvf "$SYSUPG" -C dl/
+          cp -v dl/sysupgrade-qnap_301w/kernel release/kernel.bin
+          cp -v dl/sysupgrade-qnap_301w/root release/rootfs.bin
+          cp -v "$SYSUPG" release/
+          cp -v dl/QapleWrt-SHA256SUMS.txt release/ || true
+          (cd release && sha256sum kernel.bin rootfs.bin *.bin > release-sha256sums.txt)
+          ls -lh release/
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete "${{ inputs.tag }}" --repo "${{ github.repository }}" --yes || true
+          gh release create "${{ inputs.tag }}" release/* \
+            --repo "${{ github.repository }}" \
+            --title "QapleWrt ${{ inputs.tag }} (QHora-301W NSS)" \
+            --notes "Exported from run ${{ inputs.run_id }} (QHora-301W pure-wired NSS + sdwan-engine, default LAN 192.168.15.1)."
