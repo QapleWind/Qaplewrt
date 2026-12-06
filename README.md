@@ -4,7 +4,7 @@
 
 ## 核心特性
 
-- **底座锁版本**：基于 `qosmio/openwrt-ipq`（`24.10-nss` 分支锁定 commit `2a9a39243cf39a053b25286826be711505605029`）。
+- **底座锁版本**：基于 `qosmio/openwrt-ipq`（`main-nss` 分支锁定 commit `92a2d104145c8d265851c4b388a41bd8e9c21cd9`）。
 - **高通 NSS 硬件加速**：内置 `qca-nss-drv`、`qca-nss-ecm`、`qca-nss-drv-vlan-mgr`、`qca-nss-drv-pppoe`，抗住 5G 多线/VLAN/PPPoE 出口流量；首次启动自动禁用冲突的软件/通用硬件流卸载。
 - **纯有线极致精简**：编译期彻底剔除 `ath11k` / `wpad` / `mac80211` 无线组件，释放约 150–250 MB 内存。
 - **统一 SD-WAN 引擎（`sdwan-engine`）**：Go 源码随流水线交叉编译进 `/usr/sbin/sdwan-engine`，配套 `sdwan-unified`、`sdwan-unified-boot` 与热插拔脚本，支持多线运营商分流、多级容灾、Geo/国家/ASN 分流、TProxy、`sing-box` 托管及阿里云线路级智能 DDNS。

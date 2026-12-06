@@ -20,8 +20,8 @@ on:
 
 env:
   OPENWRT_REPO: https://github.com/qosmio/openwrt-ipq.git
-  OPENWRT_BRANCH: 24.10-nss
-  OPENWRT_COMMIT: 2a9a39243cf39a053b25286826be711505605029
+  OPENWRT_BRANCH: main-nss
+  OPENWRT_COMMIT: 92a2d104145c8d265851c4b388a41bd8e9c21cd9
   TZ: Asia/Shanghai
 
 jobs:
