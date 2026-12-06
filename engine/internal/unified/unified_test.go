@@ -367,7 +367,7 @@ func TestNFTRenderingAndOffloadSeparation(t *testing.T) {
 	if !strings.Contains(initScript, `ip daddr @ct4 meta mark set (meta mark & 0xfffe0000) | 0x10079`) {
 		t.Fatalf("expected offload bit on carrier_ct:\n%s", initScript)
 	}
-	if !strings.Contains(initScript, `meta mark set (meta mark & 0xfffe0000) | 0x7d ct mark set (ct mark & 0xfffe0000) | 0x7d counter comment "p:default_foreign" accept`) {
+	if !strings.Contains(initScript, `meta mark set (meta mark & 0xfffe0000) | 0x7d ct mark set (ct mark & 0xfffe0000) | 0x7d counter accept comment "p:default_foreign"`) {
 		t.Fatalf("expected non-offloaded mark 0x7d on proxy_tun policy:\n%s", initScript)
 	}
 	// ChainSync must flush chains without flushing carrier CIDR sets

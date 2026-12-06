@@ -291,8 +291,8 @@ func writePreroutingRules(b *strings.Builder, c *Config, snap RuntimeSnapshot) {
 
 	// Restore connection mark for both established/related flows (including inbound replies)
 	// and retransmitted/UDP packets still in ct state new.
-	fmt.Fprintf(b, "\t\tct direction reply ct mark & 0x%x != 0 meta mark set (meta mark & 0x%x) | (ct mark & 0x%x) accept\n", mask, invFull, fullMask)
-	fmt.Fprintf(b, "\t\tct direction original ct mark & 0x%x != 0 meta mark set (meta mark & 0x%x) | (ct mark & 0x%x) accept\n", mask, invFull, fullMask)
+	fmt.Fprintf(b, "\t\tct direction reply ct mark & 0x%x != 0 meta mark set ct mark & 0x%x accept\n", mask, fullMask)
+	fmt.Fprintf(b, "\t\tct direction original ct mark & 0x%x != 0 meta mark set ct mark & 0x%x accept\n", mask, fullMask)
 
 	writePolicyRules(b, c, snap, false, offBit, invFull)
 }
@@ -312,8 +312,8 @@ func writeOutputRules(b *strings.Builder, c *Config, snap RuntimeSnapshot) {
 		fmt.Fprintf(b, "\t\tmeta mark == 0x%x accept\n", c.Runtime.SingBoxRoutingMark)
 	}
 	b.WriteString("\t\tmeta mark != 0 accept\n")
-	fmt.Fprintf(b, "\t\tct direction reply ct mark & 0x%x != 0 meta mark set (meta mark & 0x%x) | (ct mark & 0x%x) accept\n", mask, invFull, fullMask)
-	fmt.Fprintf(b, "\t\tct direction original ct mark & 0x%x != 0 meta mark set (meta mark & 0x%x) | (ct mark & 0x%x) accept\n", mask, invFull, fullMask)
+	fmt.Fprintf(b, "\t\tct direction reply ct mark & 0x%x != 0 meta mark set ct mark & 0x%x accept\n", mask, fullMask)
+	fmt.Fprintf(b, "\t\tct direction original ct mark & 0x%x != 0 meta mark set ct mark & 0x%x accept\n", mask, fullMask)
 
 	writePolicyRules(b, c, snap, true, offBit, invFull)
 }
@@ -373,7 +373,7 @@ func writePolicyRules(b *strings.Builder, c *Config, snap RuntimeSnapshot, outpu
 		verdict := ""
 		isTProxy := false
 		if p.Action.Block {
-			verdict = fmt.Sprintf("counter comment %q drop", "p:"+p.ID)
+			verdict = fmt.Sprintf("counter drop comment %q", "p:"+p.ID)
 		} else {
 			g := groups[p.Action.EgressGroup]
 			activeID, hasSnap := snap.ActiveMember[g.ID]
@@ -395,14 +395,14 @@ func writePolicyRules(b *strings.Builder, c *Config, snap RuntimeSnapshot, outpu
 
 			if activeID == "" {
 				// Live health reports all permitted members down (e.g. allow_airport_fallback=false).
-				verdict = fmt.Sprintf("counter comment %q drop", "p:"+p.ID+":down")
+				verdict = fmt.Sprintf("counter drop comment %q", "p:"+p.ID+":down")
 			} else if active.Type == "proxy_tproxy" || active.Type == "airport_group" {
 				if outputOnly {
 					// tproxy statement is valid in prerouting hook only.
 					continue
 				}
 				isTProxy = true
-				verdict = fmt.Sprintf("tproxy ip to 127.0.0.1:%d meta mark set (meta mark & 0x%x) | 0x%x counter comment %q accept",
+				verdict = fmt.Sprintf("tproxy ip to 127.0.0.1:%d meta mark set (meta mark & 0x%x) | 0x%x counter accept comment %q",
 					active.TProxyPort, tproxyInv, c.Runtime.TProxyMark, "p:"+p.ID)
 			} else {
 				if outputOnly && active.Type == "tun" {
@@ -416,7 +416,7 @@ func writePolicyRules(b *strings.Builder, c *Config, snap RuntimeSnapshot, outpu
 				if allowOffload && c.Runtime.OffloadFlowtable.Enabled && active.Type != "tun" {
 					markVal |= offBit
 				}
-				verdict = fmt.Sprintf("meta mark set (meta mark & 0x%x) | 0x%x ct mark set (ct mark & 0x%x) | 0x%x counter comment %q accept",
+				verdict = fmt.Sprintf("meta mark set (meta mark & 0x%x) | 0x%x ct mark set (ct mark & 0x%x) | 0x%x counter accept comment %q",
 					invFull, markVal, invFull, markVal, "p:"+p.ID)
 			}
 		}

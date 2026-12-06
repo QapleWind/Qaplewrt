@@ -404,7 +404,7 @@ func TestPhase2AllowAirportFallbackGuardAndTProxyRouting(t *testing.T) {
 		ExistDevices: fb.devices,
 	}
 	nftScript := RenderTableInit(cfg, snap)
-	if !strings.Contains(nftScript, `comment "p:ai_strict_rule:down" drop`) {
+	if !strings.Contains(nftScript, `counter drop comment "p:ai_strict_rule:down"`) {
 		t.Fatalf("expected ai_strict_rule to drop fail-closed when self_us down & allow_airport_fallback=false:\n%s", nftScript)
 	}
 	if !strings.Contains(nftScript, `tproxy ip to 127.0.0.1:7894 meta mark set`) {
