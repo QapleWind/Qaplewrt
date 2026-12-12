@@ -1,0 +1,6 @@
+#!/bin/sh
+
+[ "$ACTION" = "ifup" ] || [ "$ACTION" = "ifdown" ] || [ "$ACTION" = "ifupdate" ] || exit 0
+[ -x /usr/libexec/v6map/v6map ] || exit 0
+
+/usr/libexec/v6map/v6map hotplug "$INTERFACE" "$ACTION" >/dev/null 2>&1 &

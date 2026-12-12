@@ -1,0 +1,13 @@
+{
+	"admin/network/v6map": {
+		"title": "IPv4/IPv6 地址映射",
+		"order": 65,
+		"action": {
+			"type": "view",
+			"path": "v6map/mappings"
+		},
+		"depends": {
+			"acl": [ "luci-app-v6map" ]
+		}
+	}
+}

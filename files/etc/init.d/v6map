@@ -1,0 +1,21 @@
+#!/bin/sh /etc/rc.common
+
+START=96
+STOP=10
+USE_PROCD=1
+
+start_service() {
+	/usr/libexec/v6map/v6map apply
+}
+
+stop_service() {
+	/usr/libexec/v6map/v6map stop
+}
+
+reload_service() {
+	/usr/libexec/v6map/v6map apply
+}
+
+service_triggers() {
+	procd_add_reload_trigger "v6map" "firewall"
+}

@@ -1,0 +1,18 @@
+{
+	"luci-app-v6map": {
+		"description": "Grant access to IPv4/IPv6 full-address mapping management",
+		"read": {
+			"ubus": {
+				"luci.v6map": [ "status", "diagnose" ],
+				"network.interface": [ "dump" ]
+			},
+			"uci": [ "v6map" ]
+		},
+		"write": {
+			"ubus": {
+				"luci.v6map": [ "apply", "save_mapping", "toggle_mapping", "delete_mapping" ]
+			},
+			"uci": [ "v6map" ]
+		}
+	}
+}

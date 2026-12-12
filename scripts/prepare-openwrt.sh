@@ -52,7 +52,11 @@ chmod 755 \
   "${OPENWRT_DIR}/files/etc/init.d/sdwan-unified" \
   "${OPENWRT_DIR}/files/etc/init.d/sdwan-unified-boot" \
   "${OPENWRT_DIR}/files/etc/hotplug.d/iface/95-sdwan-unified" \
-  "${OPENWRT_DIR}/files/etc/uci-defaults/99-qaplewrt-defaults"
+  "${OPENWRT_DIR}/files/etc/uci-defaults/99-qaplewrt-defaults" \
+  "${OPENWRT_DIR}/files/etc/init.d/v6map" \
+  "${OPENWRT_DIR}/files/etc/hotplug.d/iface/96-v6map" \
+  "${OPENWRT_DIR}/files/usr/libexec/v6map/v6map" \
+  "${OPENWRT_DIR}/files/usr/libexec/rpcd/luci.v6map"
 
 make -C "$OPENWRT_DIR" defconfig
 echo "Prepared QapleWrt .config and files/ successfully."

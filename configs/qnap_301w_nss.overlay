@@ -98,3 +98,7 @@ CONFIG_PACKAGE_htop=y
 CONFIG_PACKAGE_curl=y
 CONFIG_PACKAGE_jq=y
 CONFIG_PACKAGE_openssh-sftp-server=y
+
+# --- IPv4-to-IPv6 Full-Address Mapping (Jool SIIT) ---
+CONFIG_PACKAGE_kmod-jool-netfilter=y
+CONFIG_PACKAGE_jool-tools-netfilter=y

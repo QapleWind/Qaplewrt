@@ -1,0 +1,809 @@
+#!/usr/bin/env ucode
+'use strict';
+
+import * as fs from 'fs';
+import * as uci from 'uci';
+import * as ubus from 'ubus';
+
+const STATE_DIR = '/var/run/v6map';
+const STATE_FILE = STATE_DIR + '/state.json';
+const APPLIED_FILE = STATE_DIR + '/applied.json';
+const LOCK_FILE = '/var/lock/v6map.lock';
+
+function ensure_dir(path) {
+	if (!fs.stat(path))
+		fs.mkdir(path, 0o755);
+}
+
+function read_json(path) {
+	let raw = fs.readfile(path);
+	if (!raw)
+		return null;
+	try {
+		return json(raw);
+	} catch (e) {
+		return null;
+	}
+}
+
+function write_json(path, obj) {
+	ensure_dir(STATE_DIR);
+	fs.writefile(path, sprintf('%.2J\n', obj));
+}
+
+function log_msg(level, msg) {
+	system(['logger', '-t', 'v6map', '-p', 'daemon.' + level, msg]);
+}
+
+function cmd_out(argv) {
+	let quoted = [];
+	for (let a in argv)
+		push(quoted, "'" + replace(a, "'", "'\\''") + "'");
+	let p = fs.popen(join(' ', quoted) + ' 2>/dev/null', 'r');
+	if (!p)
+		return '';
+	let out = p.read('all');
+	p.close();
+	return trim(out || '');
+}
+
+function is_ipv4(ip) {
+	if (type(ip) != 'string' || index(ip, ':') >= 0)
+		return false;
+	let a = iptoarr(ip);
+	return a != null && length(a) == 4;
+}
+
+function is_ipv6(ip) {
+	if (type(ip) != 'string' || index(ip, ':') < 0)
+		return false;
+	let a = iptoarr(ip);
+	return a != null && length(a) == 16;
+}
+
+function is_cidr4(cidr) {
+	if (type(cidr) != 'string')
+		return false;
+	let parts = split(cidr, '/');
+	if (length(parts) != 2 || !is_ipv4(parts[0]))
+		return false;
+	if (!match(parts[1], /^[0-9]+$/))
+		return false;
+	let p = +parts[1];
+	return p >= 0 && p <= 32;
+}
+
+function is_cidr6(cidr) {
+	if (type(cidr) != 'string')
+		return false;
+	let parts = split(cidr, '/');
+	if (length(parts) != 2 || !is_ipv6(parts[0]))
+		return false;
+	if (!match(parts[1], /^[0-9]+$/))
+		return false;
+	let p = +parts[1];
+	return p >= 0 && p <= 128;
+}
+
+function check_forbidden_ipv4(ip) {
+	let a = iptoarr(ip);
+	if (!a || length(a) != 4)
+		return '无效的 IPv4 地址';
+	if (a[0] == 0)
+		return '禁止使用 0.0.0.0/8 保留地址';
+	if (a[0] == 127)
+		return '禁止使用 127.0.0.0/8 回环地址';
+	if (a[0] >= 224 && a[0] <= 239)
+		return '禁止使用组播地址 (224.0.0.0/4)';
+	if (a[0] >= 240)
+		return '禁止使用保留或广播地址 (240.0.0.0/4)';
+	return null;
+}
+
+function check_deps() {
+	let missing = [];
+	if (!fs.access('/usr/sbin/nft', 'x') && !fs.access('/sbin/nft', 'x'))
+		push(missing, 'nftables');
+	if (!fs.access('/usr/bin/jool_siit', 'x') && !fs.access('/usr/sbin/jool_siit', 'x'))
+		push(missing, 'jool-tools-netfilter');
+
+	let kver = cmd_out(['uname', '-r']);
+	let has_mod = false;
+	if (kver != '') {
+		let modpath = '/lib/modules/' + kver + '/jool_siit.ko';
+		if (fs.stat(modpath))
+			has_mod = true;
+	}
+	if (!has_mod) {
+		let ls = cmd_out(['lsmod']);
+		if (index(ls, 'jool_siit') >= 0)
+			has_mod = true;
+	}
+	if (!has_mod)
+		push(missing, 'kmod-jool-netfilter');
+
+	return {
+		ok: length(missing) == 0,
+		missing: missing
+	};
+}
+
+function get_iface_info(conn, iface) {
+	if (!conn || !iface)
+		return null;
+	let st = conn.call('network.interface.' + iface, 'status', {});
+	if (!st || !st.up)
+		return null;
+	return st;
+}
+
+function resolve_wan6(conn, preferred_iface) {
+	let candidates = [];
+	if (preferred_iface)
+		push(candidates, preferred_iface);
+	for (let name in ['wanctv6', 'wan6', 'wancuv6']) {
+		if (name != preferred_iface)
+			push(candidates, name);
+	}
+	for (let name in candidates) {
+		let st = get_iface_info(conn, name);
+		if (!st)
+			continue;
+		let dev = st.l3_device || st.device;
+		let addr6 = null;
+		if (type(st['ipv6-address']) == 'array') {
+			for (let a in st['ipv6-address']) {
+				if (a.address && !match(a.address, /^fe80:/)) {
+					addr6 = a.address;
+					break;
+				}
+			}
+		}
+		let gw6 = null;
+		if (type(st.route) == 'array') {
+			for (let r in st.route) {
+				if (r.target == '::' && r.nexthop) {
+					gw6 = r.nexthop;
+					break;
+				}
+			}
+		}
+		if (dev && addr6) {
+			return {
+				ok: true,
+				iface: name,
+				device: dev,
+				address: addr6,
+				gateway: gw6
+			};
+		}
+	}
+	return {
+		ok: false,
+		iface: preferred_iface || 'wanctv6',
+		error: '未检测到可用的公网 IPv6 WAN 接口或全局地址'
+	};
+}
+
+function get_local_ipv4s(owned_ips) {
+	let out = cmd_out(['ip', '-4', '-o', 'addr', 'show']);
+	let used = {};
+	let owned_set = {};
+	for (let ip in (owned_ips || []))
+		owned_set[ip] = true;
+
+	for (let line in split(out, '\n')) {
+		let m = match(line, /inet ([0-9.]+)\/([0-9]+)/);
+		if (m && !owned_set[m[1]])
+			used[m[1]] = true;
+	}
+	return used;
+}
+
+function load_config() {
+	let ctx = uci.cursor();
+	let globals = {
+		enabled: '1',
+		backend: 'jool_siit',
+		instance: 'v6map',
+		pool6: 'fd64:ff9b::/96',
+		wan6_iface: 'wanctv6',
+		config_version: '1'
+	};
+	let mappings = [];
+
+	ctx.foreach('v6map', 'globals', function(s) {
+		for (let k in keys(globals)) {
+			if (s[k] != null)
+				globals[k] = '' + s[k];
+		}
+	});
+
+	ctx.foreach('v6map', 'mapping', function(s) {
+		let srcs = [];
+		if (type(s.source) == 'array')
+			srcs = s.source;
+		else if (type(s.source) == 'string')
+			srcs = [s.source];
+
+		push(mappings, {
+			id: s['.name'],
+			enabled: (s.enabled == '1'),
+			name: s.name || s['.name'],
+			ipv4: trim(s.ipv4 || ''),
+			ipv6: trim(s.ipv6 || ''),
+			ingress: trim(s.ingress || 'lan'),
+			sources: srcs,
+			all_ports: (s.all_ports != '0'),
+			protocols: trim(s.protocols || 'tcp udp'),
+			icmp_echo: (s.icmp_echo != '0')
+		});
+	});
+
+	return { globals: globals, mappings: mappings };
+}
+
+function cleanup_runtime(prev_state) {
+	let inst = (prev_state && prev_state.instance) || 'v6map';
+	system(['nft', 'delete', 'table', 'inet', 'v6map']);
+	system(['jool_siit', 'instance', 'remove', inst]);
+
+	if (prev_state) {
+		for (let item in (prev_state.owned_addrs || [])) {
+			if (item.ipv4 && item.device)
+				system(['ip', 'addr', 'del', item.ipv4 + '/32', 'dev', item.device]);
+		}
+		for (let rt in (prev_state.owned_routes || [])) {
+			if (rt.ipv6)
+				system(['ip', '-6', 'route', 'del', rt.ipv6 + '/128']);
+		}
+	}
+}
+
+function validate_and_resolve(cfg, prev_state) {
+	let conn = ubus.connect();
+	let deps = check_deps();
+	let owned_ips = [];
+	if (prev_state && prev_state.owned_addrs) {
+		for (let x in prev_state.owned_addrs)
+			push(owned_ips, x.ipv4);
+	}
+	let local_ips = get_local_ipv4s(owned_ips);
+	let wan6 = resolve_wan6(conn, cfg.globals.wan6_iface);
+
+	let seen_v4 = {};
+	let seen_v6 = {};
+	let results = [];
+	let valid_enabled = [];
+	let any_error = false;
+
+	if (!is_cidr6(cfg.globals.pool6)) {
+		return {
+			ok: false,
+			deps: deps,
+			wan6: wan6,
+			error: '全局 pool6 前缀无效: ' + cfg.globals.pool6,
+			mappings: results,
+			valid_enabled: valid_enabled
+		};
+	}
+
+	for (let m in cfg.mappings) {
+		let st = {
+			id: m.id,
+			enabled: m.enabled,
+			status: m.enabled ? 'pending' : 'disabled',
+			error: null,
+			ingress_dev: null
+		};
+
+		if (!m.enabled) {
+			push(results, st);
+			continue;
+		}
+
+		let err = check_forbidden_ipv4(m.ipv4);
+		if (!err && local_ips[m.ipv4])
+			err = '虚拟 IPv4 与路由器现有接口地址冲突: ' + m.ipv4;
+		if (!err && seen_v4[m.ipv4])
+			err = '虚拟 IPv4 重复: ' + m.ipv4;
+		if (!err && !is_ipv6(m.ipv6))
+			err = '无效的目标 IPv6 地址';
+		if (!err && seen_v6[m.ipv6])
+			err = '目标 IPv6 重复: ' + m.ipv6;
+
+		if (!err) {
+			seen_v4[m.ipv4] = true;
+			seen_v6[m.ipv6] = true;
+		}
+
+		if (!err && length(m.sources) == 0)
+			err = '至少需要配置一个允许来源网段';
+		if (!err) {
+			for (let s in m.sources) {
+				if (!is_cidr4(s)) {
+					err = '允许来源网段格式无效: ' + s;
+					break;
+				}
+			}
+		}
+
+		let ing = get_iface_info(conn, m.ingress);
+		if (!err && (!ing || !(ing.l3_device || ing.device)))
+			err = '接入接口未就绪或不存在: ' + m.ingress;
+		else if (ing)
+			st.ingress_dev = ing.l3_device || ing.device;
+
+		if (!err && !deps.ok) {
+			st.status = 'dep_missing';
+			err = '缺少依赖: ' + join(', ', deps.missing);
+		} else if (!err && !wan6.ok) {
+			st.status = 'dep_missing';
+			err = wan6.error;
+		}
+
+		if (err) {
+			st.error = err;
+			if (st.status != 'dep_missing')
+				st.status = 'error';
+			any_error = true;
+		} else {
+			st.status = 'running';
+			push(valid_enabled, { cfg: m, ingress_dev: st.ingress_dev });
+		}
+		push(results, st);
+	}
+
+	return {
+		ok: !any_error,
+		deps: deps,
+		wan6: wan6,
+		mappings: results,
+		valid_enabled: valid_enabled
+	};
+}
+
+function apply_runtime(cfg, plan) {
+	let inst = cfg.globals.instance || 'v6map';
+	let pool6 = cfg.globals.pool6;
+	let wan6 = plan.wan6;
+
+	if (length(plan.valid_enabled) == 0) {
+		return {
+			ok: true,
+			instance: inst,
+			owned_addrs: [],
+			owned_routes: []
+		};
+	}
+
+	if (system(['modprobe', 'jool_siit']) != 0)
+		return { ok: false, error: '加载 jool_siit 内核模块失败' };
+
+	if (system(['jool_siit', 'instance', 'add', inst, '--netfilter', '--pool6', pool6]) != 0)
+		return { ok: false, error: '创建 jool_siit 实例失败' };
+
+	let owned_addrs = [];
+	let owned_routes = [];
+
+	let nft_lines = [
+		'table inet v6map {',
+		'\tchain prerouting {',
+		'\t\ttype filter hook prerouting priority -200; policy accept;'
+	];
+
+	for (let item in plan.valid_enabled) {
+		let m = item.cfg;
+		let dev = item.ingress_dev;
+
+		let rc = system(['ip', 'addr', 'replace', m.ipv4 + '/32', 'dev', dev]);
+		if (rc != 0) {
+			return {
+				ok: false,
+				error: '添加虚拟 IPv4 地址失败: ' + m.ipv4 + ' on ' + dev,
+				instance: inst,
+				owned_addrs: owned_addrs,
+				owned_routes: owned_routes
+			};
+		}
+		push(owned_addrs, { ipv4: m.ipv4, device: dev });
+
+		rc = system(['jool_siit', '-i', inst, 'eamt', 'add', m.ipv6 + '/128', m.ipv4 + '/32']);
+		if (rc != 0) {
+			return {
+				ok: false,
+				error: '添加 Jool EAMT 映射失败: ' + m.ipv4 + ' -> ' + m.ipv6,
+				instance: inst,
+				owned_addrs: owned_addrs,
+				owned_routes: owned_routes
+			};
+		}
+
+		let rt_cmd = ['ip', '-6', 'route', 'replace', m.ipv6 + '/128'];
+		if (wan6.gateway)
+			push(rt_cmd, 'via', wan6.gateway);
+		push(rt_cmd, 'dev', wan6.device, 'metric', '500');
+		if (system(rt_cmd) != 0) {
+			return {
+				ok: false,
+				error: '添加目标 IPv6 路由失败: ' + m.ipv6,
+				instance: inst,
+				owned_addrs: owned_addrs,
+				owned_routes: owned_routes
+			};
+		}
+		push(owned_routes, { ipv6: m.ipv6, device: wan6.device });
+
+		let src_set = '{ ' + join(', ', m.sources) + ' }';
+		let protos = [];
+		if (index(m.protocols, 'tcp') >= 0)
+			push(protos, 'tcp');
+		if (index(m.protocols, 'udp') >= 0)
+			push(protos, 'udp');
+		if (length(protos) > 0) {
+			push(nft_lines, sprintf('\t\tiifname %q ip daddr %s ip saddr %s meta l4proto { %s } accept',
+				dev, m.ipv4, src_set, join(', ', protos)));
+		}
+		if (m.icmp_echo) {
+			push(nft_lines, sprintf('\t\tiifname %q ip daddr %s ip saddr %s icmp type echo-request accept',
+				dev, m.ipv4, src_set));
+		}
+		push(nft_lines, sprintf('\t\tip daddr %s drop', m.ipv4));
+	}
+
+	push(nft_lines, '\t}');
+	push(nft_lines, '\tchain postrouting {');
+	push(nft_lines, '\t\ttype nat hook postrouting priority srcnat; policy accept;');
+	push(nft_lines, sprintf('\t\toifname %q ip6 saddr %s masquerade', wan6.device, pool6));
+	push(nft_lines, '\t}');
+	push(nft_lines, '}');
+
+	let p = fs.popen('nft -f -', 'w');
+	if (!p) {
+		return {
+			ok: false,
+			error: '无法执行 nft 命令',
+			instance: inst,
+			owned_addrs: owned_addrs,
+			owned_routes: owned_routes
+		};
+	}
+	p.write(join('\n', nft_lines) + '\n');
+	let nft_rc = p.close();
+	if (nft_rc != 0) {
+		return {
+			ok: false,
+			error: '加载 nftables v6map 规则失败',
+			instance: inst,
+			owned_addrs: owned_addrs,
+			owned_routes: owned_routes
+		};
+	}
+
+	return {
+		ok: true,
+		instance: inst,
+		owned_addrs: owned_addrs,
+		owned_routes: owned_routes
+	};
+}
+
+function with_lock(fn) {
+	ensure_dir('/var/lock');
+	let lf = fs.open(LOCK_FILE, 'w');
+	if (!lf)
+		return fn();
+	lf.lock('x');
+	let res = fn();
+	lf.lock('u');
+	lf.close();
+	return res;
+}
+
+function cmd_apply() {
+	return with_lock(function() {
+		let cfg = load_config();
+		let prev_state = read_json(STATE_FILE);
+		let prev_applied = read_json(APPLIED_FILE);
+
+		if (cfg.globals.enabled != '1') {
+			cleanup_runtime(prev_state);
+			let st = {
+				ok: true,
+				applied_at: time(),
+				applied_version: cfg.globals.config_version,
+				saved_version: cfg.globals.config_version,
+				instance: cfg.globals.instance,
+				owned_addrs: [],
+				owned_routes: [],
+				deps: check_deps(),
+				wan6: { ok: false, error: '全局服务已停用' },
+				mappings: [],
+				last_error: null
+			};
+			write_json(STATE_FILE, st);
+			return st;
+		}
+
+		let plan = validate_and_resolve(cfg, prev_state);
+		if (!plan.ok) {
+			let err_msg = plan.error || '配置或依赖校验失败，已保持当前运行状态';
+			if (!plan.error) {
+				for (let ms in plan.mappings) {
+					if (ms.error) {
+						err_msg = ms.id + ': ' + ms.error;
+						break;
+					}
+				}
+			}
+			log_msg('err', err_msg);
+			let st = prev_state || {};
+			st.ok = false;
+			st.saved_version = cfg.globals.config_version;
+			st.deps = plan.deps;
+			st.wan6 = plan.wan6;
+			st.mappings = plan.mappings;
+			st.last_error = err_msg;
+			st.last_attempt_at = time();
+			write_json(STATE_FILE, st);
+			return st;
+		}
+
+		cleanup_runtime(prev_state);
+		let res = apply_runtime(cfg, plan);
+		if (!res.ok) {
+			log_msg('err', '应用失败，执行回滚: ' + res.error);
+			cleanup_runtime(res);
+			if (prev_applied && prev_applied.cfg && prev_applied.plan)
+				apply_runtime(prev_applied.cfg, prev_applied.plan);
+			let st = prev_state || {};
+			st.ok = false;
+			st.saved_version = cfg.globals.config_version;
+			st.deps = plan.deps;
+			st.wan6 = plan.wan6;
+			st.last_error = '应用失败并已回滚: ' + res.error;
+			st.last_attempt_at = time();
+			write_json(STATE_FILE, st);
+			return st;
+		}
+
+		let st = {
+			ok: true,
+			applied_at: time(),
+			applied_version: cfg.globals.config_version,
+			saved_version: cfg.globals.config_version,
+			instance: res.instance,
+			owned_addrs: res.owned_addrs,
+			owned_routes: res.owned_routes,
+			deps: plan.deps,
+			wan6: plan.wan6,
+			mappings: plan.mappings,
+			last_error: null
+		};
+		write_json(STATE_FILE, st);
+		write_json(APPLIED_FILE, { cfg: cfg, plan: plan });
+		log_msg('info', sprintf('applied version %s (%d active mappings)', cfg.globals.config_version, length(plan.valid_enabled)));
+		return st;
+	});
+}
+
+function cmd_stop() {
+	return with_lock(function() {
+		let prev_state = read_json(STATE_FILE);
+		cleanup_runtime(prev_state);
+		let st = {
+			ok: true,
+			stopped_at: time(),
+			instance: (prev_state && prev_state.instance) || 'v6map',
+			owned_addrs: [],
+			owned_routes: [],
+			deps: check_deps(),
+			mappings: [],
+			last_error: null
+		};
+		write_json(STATE_FILE, st);
+		return st;
+	});
+}
+
+function cmd_diagnose(id, tcp_port) {
+	if (!id || !match(id, /^[A-Za-z0-9_]+$/))
+		return { ok: false, error: '无效的映射 ID' };
+
+	let diag_file = STATE_DIR + '/diag_' + id + '.json';
+	let cached = read_json(diag_file);
+	let now = time();
+	if (cached && cached.checked_at && (now - cached.checked_at) < 5) {
+		cached.rate_limited = true;
+		return cached;
+	}
+
+	let cfg = load_config();
+	let target = null;
+	for (let m in cfg.mappings) {
+		if (m.id == id) {
+			target = m;
+			break;
+		}
+	}
+	if (!target)
+		return { ok: false, error: '未找到映射记录: ' + id };
+
+	let conn = ubus.connect();
+	let deps = check_deps();
+	let wan6 = resolve_wan6(conn, cfg.globals.wan6_iface);
+
+	let v4_note = '未检测到占用';
+	let v4_conflict = false;
+	if (!is_ipv4(target.ipv4)) {
+		v4_conflict = true;
+		v4_note = 'IPv4 格式无效';
+	} else {
+		let f_err = check_forbidden_ipv4(target.ipv4);
+		if (f_err) {
+			v4_conflict = true;
+			v4_note = f_err;
+		} else {
+			let state = read_json(STATE_FILE);
+			let owned = [];
+			if (state && state.owned_addrs) {
+				for (let x in state.owned_addrs)
+					push(owned, x.ipv4);
+			}
+			let locals = get_local_ipv4s(owned);
+			if (locals[target.ipv4]) {
+				v4_conflict = true;
+				v4_note = '与路由器已有接口 IP 冲突';
+			} else {
+				let leases = fs.readfile('/tmp/dhcp.leases') || '';
+				if (index(leases, ' ' + target.ipv4 + ' ') >= 0) {
+					v4_conflict = true;
+					v4_note = '在当前 DHCP 租约中已分配';
+				} else if (system(['ping', '-c', '1', '-W', '1', target.ipv4]) == 0) {
+					if (index(join(',', owned), target.ipv4) < 0) {
+						v4_conflict = true;
+						v4_note = '局域网内有主机响应 Ping，地址可能已被占用';
+					} else {
+						v4_note = '当前由本机 v6map 承载';
+					}
+				} else {
+					v4_note = 'ARP/Ping 无响应（仅作空闲线索，请同时确认未落入 DHCP 动态池）';
+				}
+			}
+		}
+	}
+
+	let v6_ok = false;
+	let v6_note = '';
+	if (!is_ipv6(target.ipv6)) {
+		v6_note = '目标 IPv6 格式无效';
+	} else if (!wan6.ok) {
+		v6_note = wan6.error;
+	} else {
+		let ping6_rc = system(['ping', '-6', '-c', '1', '-W', '2', '-I', wan6.device, target.ipv6]);
+		if (ping6_rc == 0) {
+			v6_ok = true;
+			v6_note = '经 ' + wan6.device + ' (' + wan6.address + ') 可达';
+		} else {
+			v6_note = '经 ' + wan6.device + ' ICMPv6 Ping 无响应（目标可能禁 Ping，请结合 TCP 端口测试）';
+		}
+	}
+
+	let tcp_result = null;
+	if (tcp_port && match('' + tcp_port, /^[0-9]+$/)) {
+		let pnum = +tcp_port;
+		if (pnum >= 1 && pnum <= 65535 && is_ipv6(target.ipv6)) {
+			let nc_rc = system(['nc', '-6', '-z', '-w', '2', target.ipv6, '' + pnum]);
+			tcp_result = {
+				port: pnum,
+				ok: (nc_rc == 0),
+				note: (nc_rc == 0) ? 'TCP 端口连通' : 'TCP 端口连接超时或被拒绝'
+			};
+		}
+	}
+
+	let result = {
+		ok: true,
+		id: id,
+		checked_at: now,
+		deps: deps,
+		wan6: wan6,
+		ipv4_check: { conflict: v4_conflict, note: v4_note },
+		ipv6_check: { reachable: v6_ok, note: v6_note },
+		tcp_check: tcp_result,
+		return_path: wan6.ok
+			? sprintf('Jool SIIT EAMT + ULA(%s) + %s IPv6 Masquerade', cfg.globals.pool6, wan6.device)
+			: 'WAN6 未就绪，无法建立回程'
+	};
+	write_json(diag_file, result);
+	return result;
+}
+
+function cmd_status() {
+	let cfg = load_config();
+	let st = read_json(STATE_FILE) || {
+		ok: true,
+		applied_version: null,
+		owned_addrs: [],
+		owned_routes: [],
+		mappings: [],
+		last_error: null
+	};
+	let conn = ubus.connect();
+	let deps = check_deps();
+	let wan6 = resolve_wan6(conn, cfg.globals.wan6_iface);
+
+	let runtime_map = {};
+	for (let m in (st.mappings || []))
+		runtime_map[m.id] = m;
+
+	let merged = [];
+	for (let m in cfg.mappings) {
+		let rt = runtime_map[m.id];
+		let diag = read_json(STATE_DIR + '/diag_' + m.id + '.json');
+		let run_status = 'disabled';
+		let err = null;
+		if (m.enabled) {
+			if (rt) {
+				run_status = rt.status;
+				err = rt.error;
+			} else {
+				run_status = 'pending';
+			}
+		}
+		push(merged, {
+			id: m.id,
+			enabled: m.enabled,
+			name: m.name,
+			ipv4: m.ipv4,
+			ipv6: m.ipv6,
+			ingress: m.ingress,
+			sources: m.sources,
+			all_ports: m.all_ports,
+			protocols: m.protocols,
+			icmp_echo: m.icmp_echo,
+			run_status: run_status,
+			error: err,
+			diag: diag
+		});
+	}
+
+	return {
+		globals: cfg.globals,
+		saved_version: cfg.globals.config_version,
+		applied_version: st.applied_version || null,
+		pending_apply: (cfg.globals.config_version != (st.applied_version || '')),
+		deps: deps,
+		wan6: wan6,
+		last_error: st.last_error || null,
+		applied_at: st.applied_at || null,
+		mappings: merged
+	};
+}
+
+let action = ARGV[0] || 'status';
+let out = null;
+
+if (action == 'apply') {
+	out = cmd_apply();
+} else if (action == 'stop') {
+	out = cmd_stop();
+} else if (action == 'status') {
+	out = cmd_status();
+} else if (action == 'diagnose') {
+	out = cmd_diagnose(ARGV[1], ARGV[2]);
+} else if (action == 'hotplug') {
+	let cfg = load_config();
+	if (cfg.globals.enabled == '1') {
+		if (ARGV[1] == cfg.globals.wan6_iface || ARGV[1] == 'wanctv6' || ARGV[1] == 'lan')
+			out = cmd_apply();
+		else
+			out = { ok: true, skipped: true };
+	} else {
+		out = { ok: true, disabled: true };
+	}
+} else {
+	out = { ok: false, error: 'unknown action: ' + action };
+}
+
+print(sprintf('%.2J\n', out));
