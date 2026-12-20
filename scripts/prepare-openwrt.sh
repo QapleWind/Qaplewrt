@@ -26,9 +26,9 @@ cp "$SEED_FILE" "$TARGET_CONFIG"
 # Remove any symbols overridden in overlay before appending
 while IFS= read -r line; do
   sym=""
-  if [[ "$line" =~ ^#?[[:space:]]*(CONFIG_[A-Za-z0-9_]+)[[:space:]]+is[[:space:]]+not[[:space:]]+set ]]; then
+  if [[ "$line" =~ ^#?[[:space:]]*(CONFIG_[A-Za-z0-9_+-]+)[[:space:]]+is[[:space:]]+not[[:space:]]+set ]]; then
     sym="${BASH_REMATCH[1]}"
-  elif [[ "$line" =~ ^(CONFIG_[A-Za-z0-9_]+)= ]]; then
+  elif [[ "$line" =~ ^(CONFIG_[A-Za-z0-9_+-]+)= ]]; then
     sym="${BASH_REMATCH[1]}"
   fi
   if [ -n "$sym" ]; then

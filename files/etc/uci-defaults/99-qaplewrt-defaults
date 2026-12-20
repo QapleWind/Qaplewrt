@@ -59,4 +59,12 @@ if uci -q get https-dns-proxy.config >/dev/null 2>&1; then
 	uci commit https-dns-proxy
 fi
 
+# Restrict LLDP advertisements to LAN and core switch link (avoid broadcasting on WAN)
+if uci -q get lldpd.config >/dev/null 2>&1; then
+	uci -q delete lldpd.config.interface
+	uci add_list lldpd.config.interface='lan'
+	uci add_list lldpd.config.interface='core_link'
+	uci commit lldpd
+fi
+
 exit 0

@@ -114,7 +114,7 @@ jobs:
 
       - name: Collect firmware artifacts
         run: |
-          mkdir -p out out-ib
+          mkdir -p out out-ib out-pkgs
           cp -v openwrt/bin/targets/qualcommax/ipq807x/*qnap_301w* out/
           cp -v openwrt/bin/targets/qualcommax/ipq807x/sha256sums out/ || true
           cp -v openwrt/.config out/qaplewrt-final.config
@@ -123,6 +123,19 @@ jobs:
           ls -lh out/
           cp -v openwrt/bin/targets/qualcommax/ipq807x/*imagebuilder*.tar.* out-ib/ || true
           ls -lh out-ib/
+          pkg_dirs=""
+          for d in \
+            bin/targets/qualcommax/ipq807x/packages \
+            bin/packages/aarch64_cortex-a53; do
+            if [ -d "openwrt/${d}" ]; then
+              pkg_dirs="${pkg_dirs} ${d}"
+            fi
+          done
+          if [ -n "${pkg_dirs}" ]; then
+            tar --zstd -cf out-pkgs/QapleWrt-qnap_301w-nss-packages.tar.zst -C openwrt ${pkg_dirs}
+            (cd out-pkgs && sha256sum QapleWrt-qnap_301w-nss-packages.tar.zst > SHA256SUMS.txt)
+          fi
+          ls -lh out-pkgs/
 
       - name: Upload firmware artifacts
         uses: actions/upload-artifact@v4
@@ -137,4 +150,12 @@ jobs:
         with:
           name: QapleWrt-qnap_301w-nss-imagebuilder
           path: out-ib/*
+          retention-days: 90
+
+      - name: Upload packages archive artifact
+        if: hashFiles('out-pkgs/*.tar.zst') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: QapleWrt-qnap_301w-nss-packages
+          path: out-pkgs/*
           retention-days: 90
