@@ -1,0 +1,143 @@
+#####################################################################
+# QapleWrt (JDCloud Arthur AX1800 Pro / RE-SS-01 NSS HA Backup + OOB Hub)
+# Applied on top of qosmio/openwrt-ipq (main-nss) nss-setup/config-nss.seed
+#####################################################################
+
+# --- Target Device ---
+# CONFIG_TARGET_qualcommax_ipq807x is not set
+CONFIG_TARGET_qualcommax=y
+CONFIG_TARGET_qualcommax_ipq60xx=y
+CONFIG_TARGET_qualcommax_ipq60xx_DEVICE_jdcloud_re-ss-01=y
+
+# --- Generate Reusable ImageBuilder (2-min rebuilds later) ---
+CONFIG_IB=y
+# CONFIG_IB_STANDALONE is not set
+
+# --- Prune Heavy Seed Extras (Faster Build & Leaner Image) ---
+# CONFIG_COLLECT_KERNEL_DEBUG is not set
+# CONFIG_PACKAGE_luci-app-sqm is not set
+# CONFIG_PACKAGE_sqm-scripts-nss is not set
+# CONFIG_PACKAGE_luci-app-statistics is not set
+# CONFIG_PACKAGE_luci-app-acme is not set
+# CONFIG_PACKAGE_luci-app-watchcat is not set
+# CONFIG_PACKAGE_luci-app-nlbwmon is not set
+# CONFIG_PACKAGE_kmod-fs-vfat is not set
+# CONFIG_PACKAGE_kmod-fs-ntfs3 is not set
+# CONFIG_PACKAGE_pigz is not set
+# CONFIG_PACKAGE_tar is not set
+
+# --- Keep Wi-Fi 6 Enabled (for Qaple-OOB Emergency Wireless) ---
+CONFIG_PACKAGE_kmod-ath11k=y
+CONFIG_PACKAGE_kmod-ath11k-ahb=y
+CONFIG_PACKAGE_ath11k-firmware-ipq6018=y
+CONFIG_PACKAGE_ipq-wifi-jdcloud_re-ss-01=y
+# CONFIG_PACKAGE_ath11k-firmware-ipq8074 is not set
+# CONFIG_PACKAGE_ipq-wifi-qnap_301w is not set
+# CONFIG_PACKAGE_uboot-envtools is not set
+
+# --- Built-in eMMC / F2FS Support ---
+CONFIG_PACKAGE_block-mount=y
+CONFIG_PACKAGE_f2fs-tools=y
+CONFIG_PACKAGE_kmod-fs-f2fs=y
+CONFIG_PACKAGE_losetup=y
+
+# --- Extra NSS Modules (PPPoE & VLAN Hardware Offload) ---
+CONFIG_PACKAGE_kmod-qca-nss-drv-pppoe=y
+CONFIG_PACKAGE_kmod-qca-nss-drv-vlan-mgr=y
+
+# --- High Availability (VRRP) ---
+CONFIG_PACKAGE_keepalived=y
+CONFIG_PACKAGE_flock=y
+
+# --- Core Routing, TProxy, Tunnel & Proxy ---
+CONFIG_PACKAGE_sing-box=y
+CONFIG_PACKAGE_kmod-nft-tproxy=y
+CONFIG_PACKAGE_kmod-nft-socket=y
+CONFIG_PACKAGE_ip-full=y
+# CONFIG_PACKAGE_ip-tiny is not set
+CONFIG_PACKAGE_kmod-tun=y
+CONFIG_PACKAGE_kmod-nft-fib=y
+CONFIG_PACKAGE_kmod-nft-netdev=y
+CONFIG_PACKAGE_kmod-tcp-bbr=y
+CONFIG_PACKAGE_conntrack=y
+CONFIG_PACKAGE_kmod-nf-conntrack-netlink=y
+CONFIG_PACKAGE_kmod-dummy=y
+CONFIG_PACKAGE_kmod-wireguard=y
+CONFIG_PACKAGE_wireguard-tools=y
+CONFIG_PACKAGE_luci-proto-wireguard=y
+
+# --- DNS & Fallback ---
+# CONFIG_PACKAGE_dnsmasq is not set
+CONFIG_PACKAGE_dnsmasq-full=y
+CONFIG_PACKAGE_https-dns-proxy=y
+CONFIG_PACKAGE_luci-app-https-dns-proxy=y
+
+# --- DDNS & L3/L4 Security ---
+CONFIG_PACKAGE_ddns-scripts=y
+CONFIG_PACKAGE_luci-app-ddns=y
+CONFIG_PACKAGE_banip=y
+CONFIG_PACKAGE_luci-app-banip=y
+
+# --- Lightweight Observability (Scraped by x86 NAS Prometheus) ---
+CONFIG_PACKAGE_prometheus-node-exporter-lua=y
+CONFIG_PACKAGE_prometheus-node-exporter-lua-openwrt=y
+CONFIG_PACKAGE_prometheus-node-exporter-lua-netstat=y
+CONFIG_PACKAGE_prometheus-node-exporter-lua-wifi=y
+
+# --- 4G/5G USB Emergency Dongle / Tethering ---
+CONFIG_PACKAGE_kmod-usb-net-rndis=y
+CONFIG_PACKAGE_kmod-usb-net-cdc-ncm=y
+CONFIG_PACKAGE_kmod-usb-net-cdc-ether=y
+CONFIG_PACKAGE_kmod-usb-net-qmi-wwan=y
+CONFIG_PACKAGE_uqmi=y
+CONFIG_PACKAGE_luci-proto-qmi=y
+
+# --- Built-in USB Console Rescue (Offline JT-COM Core Recovery) ---
+CONFIG_PACKAGE_kmod-usb-serial-ftdi=y
+CONFIG_PACKAGE_kmod-usb-serial-cp210x=y
+CONFIG_PACKAGE_kmod-usb-serial-ch341=y
+CONFIG_PACKAGE_kmod-usb-serial-pl2303=y
+CONFIG_PACKAGE_picocom=y
+
+# --- LuCI Localization & Admin ---
+CONFIG_PACKAGE_luci-i18n-base-zh-cn=y
+CONFIG_PACKAGE_luci-i18n-firewall-zh-cn=y
+CONFIG_PACKAGE_luci-i18n-banip-zh-cn=y
+CONFIG_PACKAGE_luci-i18n-ddns-zh-cn=y
+
+# --- Diagnostics & Troubleshooting ---
+CONFIG_PACKAGE_ethtool=y
+CONFIG_PACKAGE_iperf3=y
+CONFIG_PACKAGE_tcpdump=y
+CONFIG_PACKAGE_htop=y
+CONFIG_PACKAGE_curl=y
+CONFIG_PACKAGE_jq=y
+CONFIG_PACKAGE_openssh-sftp-server=y
+CONFIG_PACKAGE_socat=y
+CONFIG_PACKAGE_iputils-arping=y
+CONFIG_PACKAGE_ss=y
+CONFIG_PACKAGE_mtr-nojson=y
+CONFIG_PACKAGE_bind-dig=y
+CONFIG_PACKAGE_lldpd=y
+CONFIG_PACKAGE_rsync=y
+CONFIG_PACKAGE_ca-bundle=y
+
+# --- IPv4-to-IPv6 Full-Address Mapping (Jool SIIT) ---
+CONFIG_PACKAGE_kmod-jool-netfilter=y
+CONFIG_PACKAGE_jool-tools-netfilter=y
+
+# --- Optional Same-Kernel .apk Modules (=m, archived by CI) ---
+# Virtual networking & tunnel extensions (bonding/gre already built-in)
+CONFIG_PACKAGE_kmod-veth=m
+CONFIG_PACKAGE_kmod-macvlan=m
+CONFIG_PACKAGE_kmod-vrf=m
+CONFIG_PACKAGE_kmod-vxlan=m
+CONFIG_PACKAGE_kmod-ip6-tunnel=m
+# Selective soft QoS (use only on non-NSS logical interfaces such as WireGuard)
+CONFIG_PACKAGE_kmod-sched-cake=m
+CONFIG_PACKAGE_kmod-ifb=m
+CONFIG_PACKAGE_tc-tiny=m
+# USB storage pcap capture (kmod-fs-ext4 & usb-net already built-in)
+CONFIG_PACKAGE_kmod-usb-storage=m
+CONFIG_PACKAGE_kmod-usb-storage-uas=m
+CONFIG_PACKAGE_kmod-fs-exfat=m

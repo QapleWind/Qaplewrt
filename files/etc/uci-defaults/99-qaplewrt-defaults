@@ -1,8 +1,20 @@
 #!/bin/sh
-# First-boot defaults for QapleWrt (QNAP QHora-301W)
+# First-boot defaults for QapleWrt (QHora-301W / JDCloud Arthur AX1800 Pro)
 
-# Hostname and RAM-only ring buffer logging (protect 4GB eMMC)
-uci set system.@system[0].hostname='QapleWrt'
+BOARD_NAME="$(cat /tmp/sysinfo/board_name 2>/dev/null || true)"
+case "$BOARD_NAME" in
+	jdcloud,re-ss-01)
+		HOSTNAME='QapleWrt-Arthur'
+		LAN_IP='192.168.16.1'
+		;;
+	*)
+		HOSTNAME='QapleWrt'
+		LAN_IP='192.168.15.1'
+		;;
+esac
+
+# Hostname and RAM-only ring buffer logging (protect eMMC)
+uci set system.@system[0].hostname="$HOSTNAME"
 uci set system.@system[0].timezone='CST-8'
 uci set system.@system[0].zonename='Asia/Shanghai'
 uci set system.@system[0].log_size='128'
@@ -16,7 +28,7 @@ uci add_list system.ntp.server='cn.pool.ntp.org'
 uci commit system
 
 # Default LAN management IP
-uci set network.lan.ipaddr='192.168.15.1'
+uci set network.lan.ipaddr="$LAN_IP"
 uci set network.lan.netmask='255.255.255.0'
 uci commit network
 
@@ -44,9 +56,11 @@ if uci -q get prometheus-node-exporter-lua.main >/dev/null 2>&1; then
 	uci commit prometheus-node-exporter-lua
 fi
 
-# Allow routed LAN subnets to query dnsmasq, and default DoH upstreams to AliDNS / DNSPod
+# Allow routed LAN subnets to query dnsmasq, bind cleanly on floating VIPs,
+# and default DoH upstreams to AliDNS / DNSPod
 if uci -q get dhcp.@dnsmasq[0] >/dev/null 2>&1; then
 	uci set dhcp.@dnsmasq[0].localservice='0'
+	uci set dhcp.@dnsmasq[0].nonwildcard='0'
 	uci commit dhcp
 fi
 

@@ -1,8 +1,17 @@
-name: Build QapleWrt (QNAP QHora-301W NSS)
+name: Build QapleWrt (301W & Arthur NSS)
 
 on:
   workflow_dispatch:
     inputs:
+      target_device:
+        description: "Target device(s) to build"
+        required: false
+        default: "all"
+        type: choice
+        options:
+          - all
+          - qnap_301w
+          - jdcloud_re-ss-01
       enable_ccache:
         description: "Cache OpenWrt build ccache/dl across runs"
         required: false
@@ -28,6 +37,17 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - device: qnap_301w
+            subtarget: ipq807x
+            artifact_prefix: QapleWrt-qnap_301w-nss
+          - device: jdcloud_re-ss-01
+            subtarget: ipq60xx
+            artifact_prefix: QapleWrt-jdcloud_re-ss-01-nss
+    if: github.event_name != 'workflow_dispatch' || inputs.target_device == 'all' || inputs.target_device == matrix.device
 
     steps:
       - name: Checkout QapleWrt repository
@@ -85,8 +105,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: openwrt/dl
-          key: qaplewrt-dl-${{ env.OPENWRT_COMMIT }}-${{ hashFiles('configs/qnap_301w_nss.overlay') }}
+          key: qaplewrt-dl-${{ env.OPENWRT_COMMIT }}-${{ matrix.device }}-${{ hashFiles(format('configs/{0}_nss.overlay', matrix.device)) }}
           restore-keys: |
+            qaplewrt-dl-${{ env.OPENWRT_COMMIT }}-${{ matrix.device }}-
             qaplewrt-dl-${{ env.OPENWRT_COMMIT }}-
             qaplewrt-dl-
 
@@ -99,7 +120,7 @@ jobs:
       - name: Apply QapleWrt config overlay and files
         run: |
           chmod +x scripts/prepare-openwrt.sh
-          ./scripts/prepare-openwrt.sh "${{ github.workspace }}/openwrt" "${{ github.workspace }}"
+          ./scripts/prepare-openwrt.sh "${{ github.workspace }}/openwrt" "${{ github.workspace }}" "${{ matrix.device }}"
 
       - name: Download source packages
         working-directory: openwrt
@@ -115,32 +136,32 @@ jobs:
       - name: Collect firmware artifacts
         run: |
           mkdir -p out out-ib out-pkgs
-          cp -v openwrt/bin/targets/qualcommax/ipq807x/*qnap_301w* out/
-          cp -v openwrt/bin/targets/qualcommax/ipq807x/sha256sums out/ || true
+          cp -v openwrt/bin/targets/qualcommax/${{ matrix.subtarget }}/*${{ matrix.device }}* out/
+          cp -v openwrt/bin/targets/qualcommax/${{ matrix.subtarget }}/sha256sums out/ || true
           cp -v openwrt/.config out/qaplewrt-final.config
           cp -v files/usr/sbin/sdwan-engine out/sdwan-engine-linux-arm64
           (cd out && sha256sum * > QapleWrt-SHA256SUMS.txt)
           ls -lh out/
-          cp -v openwrt/bin/targets/qualcommax/ipq807x/*imagebuilder*.tar.* out-ib/ || true
+          cp -v openwrt/bin/targets/qualcommax/${{ matrix.subtarget }}/*imagebuilder*.tar.* out-ib/ || true
           ls -lh out-ib/
           pkg_dirs=""
           for d in \
-            bin/targets/qualcommax/ipq807x/packages \
+            bin/targets/qualcommax/${{ matrix.subtarget }}/packages \
             bin/packages/aarch64_cortex-a53; do
             if [ -d "openwrt/${d}" ]; then
               pkg_dirs="${pkg_dirs} ${d}"
             fi
           done
           if [ -n "${pkg_dirs}" ]; then
-            tar --zstd -cf out-pkgs/QapleWrt-qnap_301w-nss-packages.tar.zst -C openwrt ${pkg_dirs}
-            (cd out-pkgs && sha256sum QapleWrt-qnap_301w-nss-packages.tar.zst > SHA256SUMS.txt)
+            tar --zstd -cf out-pkgs/${{ matrix.artifact_prefix }}-packages.tar.zst -C openwrt ${pkg_dirs}
+            (cd out-pkgs && sha256sum ${{ matrix.artifact_prefix }}-packages.tar.zst > SHA256SUMS.txt)
           fi
           ls -lh out-pkgs/
 
       - name: Upload firmware artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: QapleWrt-qnap_301w-nss
+          name: ${{ matrix.artifact_prefix }}
           path: out/*
           retention-days: 30
 
@@ -148,7 +169,7 @@ jobs:
         if: hashFiles('out-ib/*imagebuilder*') != ''
         uses: actions/upload-artifact@v4
         with:
-          name: QapleWrt-qnap_301w-nss-imagebuilder
+          name: ${{ matrix.artifact_prefix }}-imagebuilder
           path: out-ib/*
           retention-days: 90
 
@@ -156,6 +177,6 @@ jobs:
         if: hashFiles('out-pkgs/*.tar.zst') != ''
         uses: actions/upload-artifact@v4
         with:
-          name: QapleWrt-qnap_301w-nss-packages
+          name: ${{ matrix.artifact_prefix }}-packages
           path: out-pkgs/*
           retention-days: 90
