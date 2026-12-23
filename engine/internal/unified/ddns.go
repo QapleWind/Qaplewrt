@@ -1,6 +1,7 @@
 package unified
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/rand"
@@ -18,6 +19,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"go.yaml.in/yaml/v3"
 )
 
 // DNSRecordInfo represents an existing record returned by a DDNS provider.
@@ -284,12 +287,13 @@ func randomHexNonce() string {
 // DDNSManager reconciles multi-line DDNS records based on active egress public IPs
 // and live health probe states (including automatic inbound failover to healthy backups).
 type DDNSManager struct {
-	mu       sync.Mutex
-	cfg      *Config
-	provider DNSProvider
-	nowFn    func() time.Time
-	cache    map[string]DNSRecordInfo
-	statuses map[string]DDNSRecordStatus
+	reconcileMu sync.Mutex
+	mu          sync.Mutex
+	cfg         *Config
+	provider    DNSProvider
+	nowFn       func() time.Time
+	cache       map[string]DNSRecordInfo
+	statuses    map[string]DDNSRecordStatus
 }
 
 // NewDDNSManager creates a DDNSManager using an explicit DNSProvider (or AlidnsClient if nil).
@@ -321,15 +325,17 @@ func NewDDNSManager(cfg *Config, provider DNSProvider) (*DDNSManager, error) {
 // Reconcile compares desired IP per carrier line (using primary healthy egress or fallback)
 // against remote DNS records and applies minimal updates.
 func (d *DDNSManager) Reconcile(ctx context.Context, ifaces map[string]InterfaceInfo, health map[string]EgressHealth) error {
-	d.mu.Lock()
-	defer d.mu.Unlock()
+	d.reconcileMu.Lock()
+	defer d.reconcileMu.Unlock()
 	if !d.cfg.DDNS.Enabled || d.provider == nil {
 		return nil
 	}
 	var firstErr error
 	for _, rec := range d.cfg.DDNS.Records {
 		key := rec.RR + "|" + rec.Line
+		d.mu.Lock()
 		st := d.statuses[key]
+		d.mu.Unlock()
 		st.RR = rec.RR
 		st.Line = rec.Line
 		st.PrimaryEgress = rec.Egress
@@ -337,12 +343,16 @@ func (d *DDNSManager) Reconcile(ctx context.Context, ifaces map[string]Interface
 		chosenID, chosenIP, fallback := selectDDNSEgress(rec, ifaces, health)
 		if chosenIP == "" {
 			st.LastError = "no healthy egress with IPv4 address available"
+			d.mu.Lock()
 			d.statuses[key] = st
+			d.mu.Unlock()
 			continue
 		}
 		if err := d.syncRecord(ctx, key, rec, chosenIP); err != nil {
 			st.LastError = err.Error()
+			d.mu.Lock()
 			d.statuses[key] = st
+			d.mu.Unlock()
 			if firstErr == nil {
 				firstErr = err
 			}
@@ -353,7 +363,9 @@ func (d *DDNSManager) Reconcile(ctx context.Context, ifaces map[string]Interface
 		st.CurrentIP = chosenIP
 		st.LastSyncedAt = d.nowFn().UTC().Format(time.RFC3339)
 		st.LastError = ""
+		d.mu.Lock()
 		d.statuses[key] = st
+		d.mu.Unlock()
 	}
 	return firstErr
 }
@@ -363,14 +375,14 @@ func selectDDNSEgress(rec DDNSRecord, ifaces map[string]InterfaceInfo, health ma
 	for i, id := range candidates {
 		info := ifaces[id]
 		h := health[id]
-		addr := info.PrimaryIPv4()
+		addr := info.PublicIPv4()
 		if info.Up && h.Healthy && addr != "" {
 			return id, addr, i > 0
 		}
 	}
 	// If health has not completed initial probes yet, still allow primary UP interface if healthy unknown.
 	if info := ifaces[rec.Egress]; info.Up && health[rec.Egress].State == "unknown" {
-		if addr := info.PrimaryIPv4(); addr != "" {
+		if addr := info.PublicIPv4(); addr != "" {
 			return rec.Egress, addr, false
 		}
 	}
@@ -378,33 +390,43 @@ func selectDDNSEgress(rec DDNSRecord, ifaces map[string]InterfaceInfo, health ma
 }
 
 func (d *DDNSManager) syncRecord(ctx context.Context, key string, rec DDNSRecord, wantIP string) error {
+	d.mu.Lock()
 	cached, ok := d.cache[key]
-	if ok && cached.Value == wantIP && cached.TTL == d.cfg.DDNS.TTL {
+	ttl := d.cfg.DDNS.TTL
+	domain := d.cfg.DDNS.Domain
+	d.mu.Unlock()
+	if ok && cached.Value == wantIP && cached.TTL == ttl {
 		return nil
 	}
-	remote, err := d.provider.DescribeRecords(ctx, d.cfg.DDNS.Domain, rec.RR, rec.Line)
+	remote, err := d.provider.DescribeRecords(ctx, domain, rec.RR, rec.Line)
 	if err != nil {
 		return err
 	}
 	if len(remote) == 0 {
-		id, err := d.provider.AddRecord(ctx, d.cfg.DDNS.Domain, rec.RR, rec.Line, wantIP, d.cfg.DDNS.TTL)
+		id, err := d.provider.AddRecord(ctx, domain, rec.RR, rec.Line, wantIP, ttl)
 		if err != nil {
 			return err
 		}
-		d.cache[key] = DNSRecordInfo{RecordID: id, RR: rec.RR, Type: "A", Value: wantIP, Line: rec.Line, TTL: d.cfg.DDNS.TTL}
+		d.mu.Lock()
+		d.cache[key] = DNSRecordInfo{RecordID: id, RR: rec.RR, Type: "A", Value: wantIP, Line: rec.Line, TTL: ttl}
+		d.mu.Unlock()
 		return nil
 	}
 	existing := remote[0]
-	if existing.Value == wantIP && existing.TTL == d.cfg.DDNS.TTL {
+	if existing.Value == wantIP && existing.TTL == ttl {
+		d.mu.Lock()
 		d.cache[key] = existing
+		d.mu.Unlock()
 		return nil
 	}
-	if err := d.provider.UpdateRecord(ctx, existing.RecordID, rec.RR, rec.Line, wantIP, d.cfg.DDNS.TTL); err != nil {
+	if err := d.provider.UpdateRecord(ctx, existing.RecordID, rec.RR, rec.Line, wantIP, ttl); err != nil {
 		return err
 	}
 	existing.Value = wantIP
-	existing.TTL = d.cfg.DDNS.TTL
+	existing.TTL = ttl
+	d.mu.Lock()
 	d.cache[key] = existing
+	d.mu.Unlock()
 	return nil
 }
 
@@ -423,4 +445,129 @@ func (d *DDNSManager) Status() []DDNSRecordStatus {
 		return strings.Compare(a.Line, b.Line)
 	})
 	return out
+}
+
+// DDNSEgressOption describes a configured egress available for DDNS record bindings in the UI.
+type DDNSEgressOption struct {
+	ID        string `json:"id"`
+	Interface string `json:"interface,omitempty"`
+	Device    string `json:"device,omitempty"`
+	Type      string `json:"type,omitempty"`
+	DDNSLine  string `json:"ddns_line,omitempty"`
+	IP        string `json:"ip,omitempty"`
+}
+
+// DDNSConfigView is the UI-safe representation of DDNS settings (secrets are masked).
+type DDNSConfigView struct {
+	Enabled             bool               `json:"enabled"`
+	Provider            string             `json:"provider"`
+	Domain              string             `json:"domain"`
+	TTL                 int                `json:"ttl"`
+	SyncIntervalSeconds int                `json:"sync_interval_seconds"`
+	AccessKeyIDSet      bool               `json:"access_key_id_set"`
+	AccessKeyIDHint     string             `json:"access_key_id_hint,omitempty"`
+	AccessKeyIDRef      string             `json:"access_key_id_ref,omitempty"`
+	AccessKeySecretSet  bool               `json:"access_key_secret_set"`
+	AccessKeySecretHint string             `json:"access_key_secret_hint,omitempty"`
+	AccessKeySecretRef  string             `json:"access_key_secret_ref,omitempty"`
+	Records             []DDNSRecord       `json:"records"`
+	AvailableEgresses   []DDNSEgressOption `json:"available_egresses"`
+}
+
+// DDNSConfigUpdate is the Web UI payload for updating DDNS configuration and optional secrets.
+type DDNSConfigUpdate struct {
+	Enabled             bool         `json:"enabled"`
+	Provider            string       `json:"provider"`
+	Domain              string       `json:"domain"`
+	TTL                 int          `json:"ttl"`
+	SyncIntervalSeconds int          `json:"sync_interval_seconds"`
+	AccessKeyID         string       `json:"access_key_id"`
+	AccessKeySecret     string       `json:"access_key_secret"`
+	Records             []DDNSRecord `json:"records"`
+	SyncNow             bool         `json:"sync_now"`
+}
+
+func maskSecret(val string, keepPrefix bool) string {
+	val = strings.TrimSpace(val)
+	if val == "" {
+		return ""
+	}
+	r := []rune(val)
+	n := len(r)
+	if n <= 4 {
+		return "****"
+	}
+	if keepPrefix {
+		if n <= 8 {
+			return string(r[:2]) + "****" + string(r[n-2:])
+		}
+		return string(r[:4]) + "****" + string(r[n-4:])
+	}
+	return "****" + string(r[n-4:])
+}
+
+// patchDDNSInYAML replaces or inserts only the top-level "ddns" key in rawYAML while preserving
+// unrelated sections and comments.
+func patchDDNSInYAML(rawYAML []byte, ddnsCfg DDNSConfig) ([]byte, error) {
+	clean := ddnsCfg
+	if clean.Endpoint == "https://alidns.aliyuncs.com/" {
+		clean.Endpoint = ""
+	}
+	return patchTopLevelYAMLKey(rawYAML, "ddns", clean)
+}
+
+// patchTopLevelYAMLKey replaces or inserts one top-level mapping key in rawYAML while
+// preserving unrelated sections and comments.
+func patchTopLevelYAMLKey(rawYAML []byte, key string, value any) ([]byte, error) {
+	var root yaml.Node
+	if err := yaml.Unmarshal(rawYAML, &root); err != nil {
+		return nil, fmt.Errorf("parse YAML for %s patch: %w", key, err)
+	}
+	if root.Kind != yaml.DocumentNode || len(root.Content) == 0 {
+		return nil, fmt.Errorf("empty YAML document")
+	}
+	doc := root.Content[0]
+	if doc.Kind != yaml.MappingNode {
+		return nil, fmt.Errorf("expected top-level YAML mapping")
+	}
+
+	valBytes, err := yaml.Marshal(value)
+	if err != nil {
+		return nil, fmt.Errorf("marshal %s config: %w", key, err)
+	}
+	var valDoc yaml.Node
+	if err := yaml.Unmarshal(valBytes, &valDoc); err != nil {
+		return nil, fmt.Errorf("parse marshaled %s node: %w", key, err)
+	}
+	if len(valDoc.Content) == 0 {
+		return nil, fmt.Errorf("empty marshaled %s node", key)
+	}
+	valNode := valDoc.Content[0]
+
+	replaced := false
+	for i := 0; i+1 < len(doc.Content); i += 2 {
+		if doc.Content[i].Value == key {
+			doc.Content[i+1] = valNode
+			replaced = true
+			break
+		}
+	}
+	if !replaced {
+		doc.Content = append(doc.Content,
+			&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key},
+			valNode,
+		)
+	}
+
+	var buf bytes.Buffer
+	enc := yaml.NewEncoder(&buf)
+	enc.SetIndent(2)
+	if err := enc.Encode(&root); err != nil {
+		_ = enc.Close()
+		return nil, fmt.Errorf("encode patched YAML: %w", err)
+	}
+	if err := enc.Close(); err != nil {
+		return nil, fmt.Errorf("close YAML encoder: %w", err)
+	}
+	return buf.Bytes(), nil
 }

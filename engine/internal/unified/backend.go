@@ -15,6 +15,8 @@ type InterfaceInfo struct {
 	Gateway   string         `json:"gateway,omitempty"`
 }
 
+var cgnatV4Prefix = netip.MustParsePrefix("100.64.0.0/10")
+
 // PrimaryIPv4 returns the preferred IPv4 address for DDNS and diagnostics,
 // preferring non-private global addresses when multiple exist.
 func (i InterfaceInfo) PrimaryIPv4() string {
@@ -32,6 +34,21 @@ func (i InterfaceInfo) PrimaryIPv4() string {
 		}
 	}
 	return fallback
+}
+
+// PublicIPv4 returns the first globally routable public IPv4 address, excluding
+// RFC1918 private, link-local, and RFC6598 CGNAT (100.64.0.0/10) ranges.
+func (i InterfaceInfo) PublicIPv4() string {
+	for _, p := range i.IPv4Addrs {
+		a := p.Addr()
+		if !a.Is4() {
+			continue
+		}
+		if a.IsGlobalUnicast() && !a.IsPrivate() && !a.IsLinkLocalUnicast() && !cgnatV4Prefix.Contains(a) {
+			return a.String()
+		}
+	}
+	return ""
 }
 
 // NetEvent represents a kernel link/address/route change notification.

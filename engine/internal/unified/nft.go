@@ -26,6 +26,132 @@ func OffloadBit(mask uint32) uint32 {
 	return 0
 }
 
+// WGTrackSlot maps one WireGuard egress interface to a dedicated non-routing ct mark
+// tag so conntrack events and snapshots can attribute traffic per metered channel.
+type WGTrackSlot struct {
+	Slot      uint32
+	Tag       uint32
+	EgressID  string
+	Device    string
+	TunnelIPs []string
+}
+
+// WGTrackSpec describes the non-overlapping ct mark bitmask and per-egress tags used to
+// track WireGuard egress traffic in the forward chain.
+type WGTrackSpec struct {
+	Mask       uint32
+	Shift      uint
+	Slots      []WGTrackSlot
+	BySlot     map[uint32]WGTrackSlot
+	ByTunnelIP map[string]WGTrackSlot
+}
+
+// ComputeWGTrackSpec allocates non-overlapping ct mark bits outside routing/offload/tproxy
+// marks and assigns deterministic slot tags to each configured WireGuard egress.
+func ComputeWGTrackSpec(c *Config, snap RuntimeSnapshot) WGTrackSpec {
+	if c == nil {
+		return WGTrackSpec{}
+	}
+	var wgEgresses []Egress
+	for _, e := range c.Egresses {
+		if e.Type == "wireguard" {
+			wgEgresses = append(wgEgresses, e)
+		}
+	}
+	if len(wgEgresses) == 0 {
+		return WGTrackSpec{}
+	}
+	slices.SortStableFunc(wgEgresses, func(a, b Egress) int {
+		return cmp.Compare(a.ID, b.ID)
+	})
+	used := c.Runtime.MarkMask | OffloadBit(c.Runtime.MarkMask) | c.Runtime.TProxyMark
+	mask, shift := wgTrackBitRange(used, len(wgEgresses))
+	if mask == 0 {
+		return WGTrackSpec{}
+	}
+	maxSlots := int(mask >> shift)
+	spec := WGTrackSpec{
+		Mask:       mask,
+		Shift:      shift,
+		BySlot:     make(map[uint32]WGTrackSlot, len(wgEgresses)),
+		ByTunnelIP: make(map[string]WGTrackSlot),
+	}
+	for i, e := range wgEgresses {
+		slotNum := uint32(i + 1)
+		if int(slotNum) > maxSlots {
+			break
+		}
+		dev := resolvedDevice(e, snap)
+		if dev == "" {
+			dev = e.Interface
+		}
+		var tunIPs []string
+		if info, ok := snap.Interfaces[e.ID]; ok {
+			for _, p := range info.IPv4Addrs {
+				if p.Addr().Is4() {
+					tunIPs = append(tunIPs, p.Addr().String())
+				}
+			}
+		}
+		slot := WGTrackSlot{
+			Slot:      slotNum,
+			Tag:       slotNum << shift,
+			EgressID:  e.ID,
+			Device:    dev,
+			TunnelIPs: tunIPs,
+		}
+		spec.Slots = append(spec.Slots, slot)
+		spec.BySlot[slotNum] = slot
+		for _, ip := range tunIPs {
+			spec.ByTunnelIP[ip] = slot
+		}
+	}
+	return spec
+}
+
+func wgTrackBitRange(used uint32, needSlots int) (mask uint32, shift uint) {
+	if used&0xff000000 == 0 {
+		return 0xff000000, 24
+	}
+	type run struct {
+		lo, width int
+	}
+	var runs []run
+	bit := 31
+	for bit >= 0 {
+		if used&(uint32(1)<<bit) != 0 {
+			bit--
+			continue
+		}
+		hi := bit
+		for bit > 0 && (used&(uint32(1)<<(bit-1))) == 0 {
+			bit--
+		}
+		lo := bit
+		w := hi - lo + 1
+		if w > 8 {
+			lo = hi - 7
+			w = 8
+		}
+		runs = append(runs, run{lo: lo, width: w})
+		bit--
+	}
+	if len(runs) == 0 {
+		return 0, 0
+	}
+	best := runs[0]
+	for _, r := range runs {
+		if (1<<r.width)-1 >= needSlots {
+			best = r
+			break
+		}
+		if r.width > best.width {
+			best = r
+		}
+	}
+	return ((uint32(1) << best.width) - 1) << best.lo, uint(best.lo)
+}
+
 // RuntimeSnapshot captures resolved interfaces, active group selections, and set state
 // for rendering nftables rules.
 type RuntimeSnapshot struct {
@@ -602,6 +728,19 @@ func compactLower(v []string) []string {
 }
 
 func writeForwardRules(b *strings.Builder, c *Config, snap RuntimeSnapshot) {
+	if spec := ComputeWGTrackSpec(c, snap); spec.Mask != 0 {
+		invMask := ^spec.Mask
+		for _, slot := range spec.Slots {
+			if slot.Device == "" {
+				continue
+			}
+			if len(snap.ExistDevices) > 0 && !snap.ExistDevices[slot.Device] {
+				continue
+			}
+			fmt.Fprintf(b, "\t\toifname %q ct mark & 0x%x == 0 ct mark set (ct mark & 0x%x) | 0x%x\n",
+				slot.Device, spec.Mask, invMask, slot.Tag)
+		}
+	}
 	if !c.Runtime.OffloadFlowtable.Enabled {
 		return
 	}

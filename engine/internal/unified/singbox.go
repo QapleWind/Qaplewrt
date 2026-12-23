@@ -335,7 +335,7 @@ func (s *SingBoxManager) Sync(ctx context.Context, nodes []ProxyNode) error {
 		return nil
 	}
 	s.stopLocked()
-	procCtx, cancel := context.WithCancel(ctx)
+	procCtx, cancel := context.WithCancel(context.Background())
 	cmd := exec.CommandContext(procCtx, bin, "run", "-c", cfgPath)
 	if err := cmd.Start(); err != nil {
 		cancel()

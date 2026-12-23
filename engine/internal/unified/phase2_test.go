@@ -646,3 +646,220 @@ func TestPhase2MultiDimNFTRenderingExplainAndCounters(t *testing.T) {
 		}
 	}
 }
+
+func makeDNSQueryTypeWire(t *testing.T, name string, qtype dnsmessage.Type) []byte {
+	t.Helper()
+	b := dnsmessage.NewBuilder(nil, dnsmessage.Header{ID: 0x2345, RecursionDesired: true})
+	_ = b.StartQuestions()
+	_ = b.Question(dnsmessage.Question{
+		Name:  dnsmessage.MustNewName(name + "."),
+		Type:  qtype,
+		Class: dnsmessage.ClassINET,
+	})
+	wire, err := b.Finish()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return wire
+}
+
+func startMappedFakeDNSServer(t *testing.T, answers map[string]string, counter *atomic.Int64) string {
+	t.Helper()
+	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = pc.Close() })
+	go func() {
+		buf := make([]byte, 2048)
+		for {
+			n, addr, err := pc.ReadFrom(buf)
+			if err != nil {
+				return
+			}
+			if counter != nil {
+				counter.Add(1)
+			}
+			var p dnsmessage.Parser
+			hdr, err := p.Start(buf[:n])
+			if err != nil {
+				continue
+			}
+			q, err := p.Question()
+			if err != nil {
+				continue
+			}
+			qname := normalizeDomainName(q.Name.String())
+			b := dnsmessage.NewBuilder(nil, dnsmessage.Header{
+				ID: hdr.ID, Response: true, OpCode: hdr.OpCode, RecursionDesired: hdr.RecursionDesired, RecursionAvailable: true,
+			})
+			_ = b.StartQuestions()
+			_ = b.Question(q)
+			_ = b.StartAnswers()
+			switch q.Type {
+			case dnsmessage.TypeA:
+				if ipStr, ok := answers[qname]; ok {
+					ip4 := netip.MustParseAddr(ipStr).As4()
+					_ = b.AResource(dnsmessage.ResourceHeader{Name: q.Name, Type: dnsmessage.TypeA, Class: dnsmessage.ClassINET, TTL: 300}, dnsmessage.AResource{A: ip4})
+				}
+			case dnsmessage.TypeTXT:
+				_ = b.TXTResource(dnsmessage.ResourceHeader{Name: q.Name, Type: dnsmessage.TypeTXT, Class: dnsmessage.ClassINET, TTL: 300}, dnsmessage.TXTResource{TXT: []string{"ok"}})
+			}
+			resp, _ := b.Finish()
+			_, _ = pc.WriteTo(resp, addr)
+		}
+	}()
+	return pc.LocalAddr().String()
+}
+
+func TestDNSRouterCNIPSplit(t *testing.T) {
+	var domHits, remHits atomic.Int64
+	domAddr := startMappedFakeDNSServer(t, map[string]string{
+		"baidu.com":      "223.5.5.5",
+		"google.com":     "80.87.199.46",
+		"api.openai.com": "31.13.83.2",
+		"portal.gov.cn":  "223.5.5.8",
+	}, &domHits)
+	remAddr := startMappedFakeDNSServer(t, map[string]string{
+		"baidu.com":      "198.51.100.1",
+		"google.com":     "142.250.190.46",
+		"api.openai.com": "104.18.41.241",
+	}, &remHits)
+
+	cfg := buildTestMultiDimConfig(t)
+	cfg.CarrierLists.Sources["cn4"] = CarrierSource{File: "china.list", Required: true}
+	if err := os.WriteFile(filepath.Join(cfg.Runtime.DataDir, "china.list"), []byte("223.5.5.0/24\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	cfg.DNSRouter.DomesticUpstreams = []string{domAddr}
+	cfg.DNSRouter.RemoteUpstreams = []string{remAddr}
+	cfg.DNSRouter.CNIPSplit = true
+	cfg.DNSRouter.CNIPSet = "cn4"
+
+	fb := newFakeBackend()
+	fb.nftTables[cfg.Runtime.NFTTable] = true
+	dr := NewDNSRouter(cfg, fb)
+
+	st := dr.Status()
+	if !st.CNIPSplit || st.CNPrefixes != 1 {
+		t.Fatalf("expected CNIPSplit=true and CNPrefixes=1, got %+v", st)
+	}
+
+	// 1. Domestic domain returning CN IP -> served from domestic without hitting remote.
+	resp, err := dr.HandleWire(context.Background(), netip.MustParseAddr("192.168.10.50"), makeDNSQueryWire(t, "baidu.com"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, ips, _, err := parseDNSAnswers(resp)
+	if err != nil || len(ips) != 1 || ips[0].String() != "223.5.5.5" {
+		t.Fatalf("expected domestic CN IP 223.5.5.5, got ips=%v err=%v", ips, err)
+	}
+	if domHits.Load() != 1 || remHits.Load() != 0 || dr.Status().DomesticQueries != 1 {
+		t.Fatalf("expected domestic=1 remote=0, got dom=%d rem=%d status=%+v", domHits.Load(), remHits.Load(), dr.Status())
+	}
+
+	// 2. Poisoned/foreign domain -> domestic returns non-CN IP (80.87.199.46), discarded for remote (142.250.190.46).
+	resp, err = dr.HandleWire(context.Background(), netip.MustParseAddr("192.168.10.50"), makeDNSQueryWire(t, "google.com"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, ips, _, err = parseDNSAnswers(resp)
+	if err != nil || len(ips) != 1 || ips[0].String() != "142.250.190.46" {
+		t.Fatalf("expected clean remote IP 142.250.190.46, got ips=%v err=%v", ips, err)
+	}
+	if domHits.Load() != 2 || remHits.Load() != 1 || dr.Status().RemoteQueries != 1 {
+		t.Fatalf("expected dom=2 rem=1 remoteQueries=1, got dom=%d rem=%d status=%+v", domHits.Load(), remHits.Load(), dr.Status())
+	}
+
+	// 3. Explicit domain policy still overrides CN-IP split and goes directly to remote.
+	resp, err = dr.HandleWire(context.Background(), netip.MustParseAddr("192.168.10.50"), makeDNSQueryWire(t, "api.openai.com"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, ips, _, err = parseDNSAnswers(resp)
+	if err != nil || len(ips) != 1 || ips[0].String() != "104.18.41.241" {
+		t.Fatalf("expected remote IP 104.18.41.241, got ips=%v err=%v", ips, err)
+	}
+	if domHits.Load() != 2 || remHits.Load() != 2 || dr.Status().RemoteQueries != 2 {
+		t.Fatalf("expected direct remote bypass without domestic hit, got dom=%d rem=%d status=%+v", domHits.Load(), remHits.Load(), dr.Status())
+	}
+
+	// 4. Non-A queries follow cached locality (cached CN -> domestic, .cn -> domestic, cached foreign/unknown -> remote).
+	if _, err := dr.HandleWire(context.Background(), netip.MustParseAddr("192.168.10.50"), makeDNSQueryTypeWire(t, "baidu.com", dnsmessage.TypeTXT)); err != nil {
+		t.Fatal(err)
+	}
+	if domHits.Load() != 3 || remHits.Load() != 2 {
+		t.Fatalf("expected cached CN domain TXT to hit domestic only, got dom=%d rem=%d", domHits.Load(), remHits.Load())
+	}
+	if _, err := dr.HandleWire(context.Background(), netip.MustParseAddr("192.168.10.50"), makeDNSQueryTypeWire(t, "portal.gov.cn", dnsmessage.TypeTXT)); err != nil {
+		t.Fatal(err)
+	}
+	if domHits.Load() != 4 || remHits.Load() != 2 {
+		t.Fatalf("expected .cn domain TXT to hit domestic only, got dom=%d rem=%d", domHits.Load(), remHits.Load())
+	}
+	if _, err := dr.HandleWire(context.Background(), netip.MustParseAddr("192.168.10.50"), makeDNSQueryTypeWire(t, "google.com", dnsmessage.TypeTXT)); err != nil {
+		t.Fatal(err)
+	}
+	if domHits.Load() != 4 || remHits.Load() != 3 {
+		t.Fatalf("expected foreign domain TXT to hit remote only, got dom=%d rem=%d", domHits.Load(), remHits.Load())
+	}
+}
+
+func TestDNSRouterDNSUpstreamOverride(t *testing.T) {
+	var domHits, remHits atomic.Int64
+	domAddr := startMappedFakeDNSServer(t, map[string]string{
+		"www.10000api.net": "80.87.199.46",
+	}, &domHits)
+	remAddr := startMappedFakeDNSServer(t, map[string]string{
+		"www.10000api.net": "104.21.61.86",
+	}, &remHits)
+
+	cfg := buildTestMultiDimConfig(t)
+	cfg.DNSRouter.DomesticUpstreams = []string{domAddr}
+	cfg.DNSRouter.RemoteUpstreams = []string{remAddr}
+	cfg.DNSRouter.PerSourceBinding = false
+	cfg.Policies = append([]Policy{
+		{
+			ID:       "dom_10000api",
+			Enabled:  true,
+			Priority: 5,
+			Match: PolicyMatch{
+				SourceScopes: []string{"lan_core"},
+				Domains:      DomainMatch{Suffix: []string{"www.10000api.net"}},
+			},
+			Action: PolicyAction{
+				EgressGroup: "direct_cn",
+				DNSUpstream: "remote",
+			},
+		},
+	}, cfg.Policies...)
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("cfg.Validate: %v", err)
+	}
+
+	fb := newFakeBackend()
+	fb.nftTables[cfg.Runtime.NFTTable] = true
+	dr := NewDNSRouter(cfg, fb)
+
+	resp, err := dr.HandleWire(context.Background(), netip.MustParseAddr("192.168.10.50"), makeDNSQueryWire(t, "www.10000api.net"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, ips, _, err := parseDNSAnswers(resp)
+	if err != nil || len(ips) != 1 || ips[0].String() != "104.21.61.86" {
+		t.Fatalf("expected clean remote IP 104.21.61.86, got ips=%v err=%v", ips, err)
+	}
+	if domHits.Load() != 0 || remHits.Load() != 1 {
+		t.Fatalf("expected query routed directly to remote DNS despite domestic egress, got dom=%d rem=%d", domHits.Load(), remHits.Load())
+	}
+	if len(fb.nftScripts) == 0 || !strings.Contains(fb.nftScripts[0], "add element inet sdwan_unified "+DynamicSetName("dom_10000api")+" { 104.21.61.86") {
+		t.Fatalf("expected dynamic set injection for dom_10000api, got scripts=%v", fb.nftScripts)
+	}
+
+	exp := Explain(cfg, ExplainState{ActiveMembers: map[string]string{"direct_cn": "wan_ct"}}, ExplainQuery{
+		IIFName: "br-lan", SourceIP: "192.168.10.50", Protocol: "tcp", DestPort: 443, Domain: "www.10000api.net",
+	})
+	if !exp.Matched || exp.MatchedPolicyID != "dom_10000api" || exp.SelectedEgress != "wan_ct" || exp.DNSUpstreamHint != "remote" {
+		t.Fatalf("unexpected explain result for remote-DNS + domestic-egress policy: %+v", exp)
+	}
+}

@@ -170,6 +170,8 @@ type DNSRouterConfig struct {
 	MinTTLSeconds     int      `yaml:"min_ttl_seconds" json:"min_ttl_seconds"`
 	MaxTTLSeconds     int      `yaml:"max_ttl_seconds" json:"max_ttl_seconds"`
 	PerSourceBinding  bool     `yaml:"per_source_binding" json:"per_source_binding"`
+	CNIPSplit         bool     `yaml:"cn_ip_split,omitempty" json:"cn_ip_split,omitempty"`
+	CNIPSet           string   `yaml:"cn_ip_set,omitempty" json:"cn_ip_set,omitempty"`
 }
 
 // ProxySubscription imports cheap airport or proxy node lists from Clash YAML or base64 URIs.
@@ -282,6 +284,7 @@ type PolicyAction struct {
 	EgressGroup string `yaml:"egress_group,omitempty" json:"egress_group,omitempty"`
 	Block       bool   `yaml:"block,omitempty" json:"block,omitempty"`
 	Offload     *bool  `yaml:"offload,omitempty" json:"offload,omitempty"`
+	DNSUpstream string `yaml:"dns_upstream,omitempty" json:"dns_upstream,omitempty"`
 }
 
 type DDNSConfig struct {
@@ -470,6 +473,9 @@ func (c *Config) ApplyDefaults() {
 	}
 	if c.DNSRouter.MaxTTLSeconds == 0 {
 		c.DNSRouter.MaxTTLSeconds = 300
+	}
+	if c.DNSRouter.CNIPSplit && strings.TrimSpace(c.DNSRouter.CNIPSet) == "" {
+		c.DNSRouter.CNIPSet = "cn4"
 	}
 
 	for i := range c.ProxySubscriptions {
@@ -1071,6 +1077,11 @@ func (c *Config) validatePolicies() error {
 		}
 		if !p.Action.Block && !groups[p.Action.EgressGroup] {
 			return fmt.Errorf("policy %s: unknown egress_group %q", p.ID, p.Action.EgressGroup)
+		}
+		switch strings.ToLower(strings.TrimSpace(p.Action.DNSUpstream)) {
+		case "", "auto", "remote", "domestic":
+		default:
+			return fmt.Errorf("policy %s: invalid dns_upstream %q", p.ID, p.Action.DNSUpstream)
 		}
 	}
 	return nil

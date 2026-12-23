@@ -70,6 +70,20 @@ function statusBadge(st) {
 	}, info.text);
 }
 
+function rpcFail(err) {
+	ui.hideModal();
+	ui.addNotification(null, E('p', '请求失败：' + ((err && err.message) || err)), 'error');
+}
+
+function withBusy(btn, fn) {
+	if (btn.disabled) return;
+	btn.disabled = true;
+	var done = function() { btn.disabled = false; };
+	var p;
+	try { p = fn(); } catch (e) { done(); throw e; }
+	Promise.resolve(p).then(done, done);
+}
+
 function isValidIPv4(ip) {
 	var parts = (ip || '').trim().split('.');
 	if (parts.length !== 4) return false;
@@ -81,6 +95,13 @@ function isValidIPv4(ip) {
 	return true;
 }
 
+// 与后端一致：拒绝 0/8、127/8 回环、224+ 组播/保留地址
+function isUsableVirtualIPv4(ip) {
+	if (!isValidIPv4(ip)) return false;
+	var first = parseInt(ip.trim().split('.')[0], 10);
+	return first !== 0 && first !== 127 && first < 224;
+}
+
 function isValidCIDR4(cidr) {
 	var parts = (cidr || '').trim().split('/');
 	if (parts.length !== 2 || !isValidIPv4(parts[0]) || !/^\d+$/.test(parts[1])) return false;
@@ -89,7 +110,30 @@ function isValidCIDR4(cidr) {
 }
 
 function isValidIPv6(ip) {
-	return /^[0-9a-fA-F:]+$/.test((ip || '').trim()) && (ip || '').indexOf(':') >= 0;
+	ip = (ip || '').trim();
+	if (!/^[0-9a-fA-F:]+$/.test(ip) || ip.indexOf(':') < 0) return false;
+	if (ip.indexOf(':::') >= 0) return false;
+	var dbl = ip.split('::');
+	if (dbl.length > 2) return false;
+	var groups = function(s) { return s === '' ? [] : s.split(':'); };
+	var head = groups(dbl[0]);
+	var tail = dbl.length === 2 ? groups(dbl[1]) : [];
+	var all = head.concat(tail);
+	for (var i = 0; i < all.length; i++) {
+		if (!/^[0-9a-fA-F]{1,4}$/.test(all[i])) return false;
+	}
+	if (dbl.length === 1) return all.length === 8;
+	return all.length <= 7;
+}
+
+// 返回 null 表示可用，否则为不可用原因（链路本地 fe80::/10、组播 ff00::/8、未指定/回环）
+function ipv6Unusable(ip) {
+	var first = ip.trim().split(':')[0];
+	var n = first === '' ? 0 : parseInt(first, 16);
+	if ((n & 0xffc0) === 0xfe80) return '不能使用链路本地地址 (fe80::/10)';
+	if ((n & 0xff00) === 0xff00) return '不能使用组播地址 (ff00::/8)';
+	if (/^[0:]+1?$/.test(ip.trim())) return '不能使用未指定或回环地址';
+	return null;
 }
 
 return view.extend({
@@ -99,7 +143,7 @@ return view.extend({
 
 	renderBody: function(data, ifaces) {
 		var self = this;
-		var container = document.getElementById('v6map-root');
+		var container = this.rootEl;
 		if (!container) return;
 		container.innerHTML = '';
 
@@ -120,16 +164,20 @@ return view.extend({
 					}, '新建映射'),
 					E('button', {
 						'class': 'cbi-button cbi-button-apply',
-						'click': function() {
-							ui.showModal('应用配置', [ E('p', { 'class': 'spinning' }, '正在检查依赖并事务化应用规则...') ]);
-							callApply(data.saved_version).then(function(res) {
-								ui.hideModal();
-								if (res.last_error) {
-									ui.addNotification(null, E('p', res.last_error), 'error');
-								} else {
-									ui.addNotification(null, E('p', '配置已成功应用。'), 'info');
-								}
-								return callStatus().then(function(fresh) { self.renderBody(fresh, ifaces); });
+						'click': function(ev) {
+							withBusy(ev.currentTarget, function() {
+								ui.showModal('应用配置', [ E('p', { 'class': 'spinning' }, '正在检查依赖并事务化应用规则...') ]);
+								return callApply(data.saved_version).then(function(res) {
+									ui.hideModal();
+									if (res.ok === false && res.error) {
+										ui.addNotification(null, E('p', res.error), 'error');
+									} else if (res.last_error) {
+										ui.addNotification(null, E('p', res.last_error), 'error');
+									} else {
+										ui.addNotification(null, E('p', '配置已成功应用。'), 'info');
+									}
+									return callStatus().then(function(fresh) { self.renderBody(fresh, ifaces); });
+								}).catch(rpcFail);
 							});
 						}
 					}, '应用配置')
@@ -167,9 +215,12 @@ return view.extend({
 
 		mappings.forEach(function(m) {
 			var diagText = '未检测';
+			var diagStyle = 'max-width:260px;font-size:12px;color:#8c959f;';
 			if (m.error) {
 				diagText = m.error;
+				diagStyle = 'max-width:260px;font-size:12px;color:#cf222e;';
 			} else if (m.diag) {
+				diagStyle = 'max-width:260px;font-size:12px;';
 				var parts = [];
 				if (m.diag.ipv4_check) parts.push('IPv4: ' + m.diag.ipv4_check.note);
 				if (m.diag.ipv6_check) parts.push('IPv6: ' + m.diag.ipv6_check.note);
@@ -188,12 +239,13 @@ return view.extend({
 								ev.target.checked = true;
 								return;
 							}
+							ev.target.disabled = true;
 							callToggleMapping(m.id, want, data.saved_version).then(function(res) {
 								if (!res.ok) {
 									ui.addNotification(null, E('p', res.error || '操作失败'), 'error');
 								}
 								return callStatus().then(function(fresh) { self.renderBody(fresh, ifaces); });
-							});
+							}).catch(function(err) { ev.target.disabled = false; ev.target.checked = !want; rpcFail(err); });
 						}
 					}),
 					E('div', { 'style': 'font-size:11px;color:#666;' }, m.enabled ? '期望启用' : '期望停用')
@@ -219,7 +271,7 @@ return view.extend({
 					E('div', { 'style': 'font-size:11px;color:#666;' }, 'ICMP Echo: ' + (m.icmp_echo ? '允许' : '禁用'))
 				]),
 				E('td', { 'class': 'td' }, statusBadge(m.run_status)),
-				E('td', { 'class': 'td', 'style': 'max-width:260px;font-size:12px;' }, diagText),
+				E('td', { 'class': 'td', 'style': diagStyle }, diagText),
 				E('td', { 'class': 'td', 'style': 'white-space:nowrap;' }, [
 					E('button', {
 						'class': 'cbi-button cbi-button-edit',
@@ -238,7 +290,7 @@ return view.extend({
 							callDeleteMapping(m.id, data.saved_version).then(function(res) {
 								if (!res.ok) ui.addNotification(null, E('p', res.error || '删除失败'), 'error');
 								return callStatus().then(function(fresh) { self.renderBody(fresh, ifaces); });
-							});
+							}).catch(rpcFail);
 						}
 					}, '删除')
 				])
@@ -265,9 +317,15 @@ return view.extend({
 				' ',
 				E('button', {
 					'class': 'cbi-button cbi-button-positive',
-					'click': function() {
+					'click': function(ev) {
+						var port = portInput.value.trim();
+						if (port !== '' && (!/^\d+$/.test(port) || +port < 1 || +port > 65535)) {
+							outBox.textContent = 'TCP 端口须为 1-65535 的整数，或留空。';
+							return;
+						}
+						withBusy(ev.currentTarget, function() {
 						outBox.textContent = '正在检测...';
-						callDiagnose(m.id, portInput.value.trim()).then(function(res) {
+						return callDiagnose(m.id, port).then(function(res) {
 							if (!res.ok) {
 								outBox.textContent = '检测失败：' + (res.error || '未知错误');
 							} else {
@@ -284,6 +342,9 @@ return view.extend({
 								outBox.textContent = lines.join('\n');
 							}
 							return callStatus().then(function(fresh) { self.renderBody(fresh, ifaces); });
+						}).catch(function(err) {
+							outBox.textContent = '请求失败：' + ((err && err.message) || err);
+						});
 						});
 					}
 				}, '开始检测')
@@ -336,7 +397,8 @@ return view.extend({
 				' ',
 				E('button', {
 					'class': 'cbi-button cbi-button-save',
-					'click': function() {
+					'click': function(ev) {
+						var saveBtn = ev.currentTarget;
 						var id = fId.value.trim();
 						var name = fName.value.trim();
 						var ipv4 = fIPv4.value.trim();
@@ -347,22 +409,34 @@ return view.extend({
 							errBox.textContent = '配置 ID 须以字母开头，仅含字母/数字/下划线';
 							return;
 						}
+						if (isNew && (data.mappings || []).some(function(x) { return x.id === id; })) {
+							errBox.textContent = '配置 ID 已存在：' + id;
+							return;
+						}
 						if (!name) { errBox.textContent = '名称不能为空'; return; }
 						if (!isValidIPv4(ipv4)) { errBox.textContent = '虚拟 IPv4 格式无效'; return; }
+						if (!isUsableVirtualIPv4(ipv4)) { errBox.textContent = '虚拟 IPv4 不可用：不能是 0.0.0.0/8、127.0.0.0/8 或组播/保留地址 (224.0.0.0 及以上)'; return; }
 						if (!isValidIPv6(ipv6)) { errBox.textContent = '目标 IPv6 格式无效'; return; }
+						var v6bad = ipv6Unusable(ipv6);
+						if (v6bad) { errBox.textContent = '目标 IPv6 不可用：' + v6bad; return; }
 						if (srcs.length === 0 || !srcs.every(isValidCIDR4)) {
 							errBox.textContent = '允许来源网段必须为有效的 IPv4 CIDR（每行一个）';
 							return;
 						}
 
-						callSaveMapping(id, fEnabled.checked, name, ipv4, ipv6, fIngress.value, srcs, fAllPorts.checked, fIcmp.checked, data.saved_version).then(function(res) {
-							if (!res.ok) {
-								errBox.textContent = res.error || '保存失败';
-								return;
-							}
-							ui.hideModal();
-							ui.addNotification(null, E('p', '已保存配置（尚未生效，请点击“应用配置”）。'), 'info');
-							return callStatus().then(function(fresh) { self.renderBody(fresh, ifaces); });
+						errBox.textContent = '';
+						withBusy(saveBtn, function() {
+							return callSaveMapping(id, fEnabled.checked, name, ipv4, ipv6, fIngress.value, srcs, fAllPorts.checked, fIcmp.checked, data.saved_version).then(function(res) {
+								if (!res.ok) {
+									errBox.textContent = res.error || '保存失败';
+									return;
+								}
+								ui.hideModal();
+								ui.addNotification(null, E('p', '已保存配置（尚未生效，请点击“应用配置”）。'), 'info');
+								return callStatus().then(function(fresh) { self.renderBody(fresh, ifaces); });
+							}).catch(function(err) {
+								errBox.textContent = '请求失败：' + ((err && err.message) || err);
+							});
 						});
 					}
 				}, '保存（待应用）')
@@ -373,13 +447,13 @@ return view.extend({
 	render: function(results) {
 		var data = results[0] || {};
 		var ifaces = results[1] || [];
-		var viewEl = E('div', { 'class': 'cbi-map' }, [
+		this.rootEl = E('div', { 'id': 'v6map-root' });
+		this.renderBody(data, ifaces);
+		return E('div', { 'class': 'cbi-map' }, [
 			E('h2', {}, 'IPv4 → IPv6 整地址映射'),
 			E('div', { 'class': 'cbi-map-descr' }, '通过 Jool SIIT (EAMT) 为局域网分配虚拟 IPv4 并映射至远端 IPv6 全端口服务。保存后需点击“应用配置”生效。'),
-			E('div', { 'id': 'v6map-root' })
+			this.rootEl
 		]);
-		setTimeout(L.bind(function() { this.renderBody(data, ifaces); }, this), 0);
-		return viewEl;
 	},
 
 	handleSaveApply: null,

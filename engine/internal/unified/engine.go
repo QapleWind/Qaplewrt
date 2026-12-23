@@ -61,16 +61,20 @@ type Engine struct {
 	geo        *GeoIndex
 	singbox    *SingBoxManager
 	dnsRouter  *DNSRouter
+	wgFlows    *WGFlowTracker
+	bandwidth  *BandwidthMonitor
+	appMonitor *AppFlowMonitor
 	proxyNodes []ProxyNode
 
-	running     bool
-	startedAt   time.Time
-	lastProbeAt map[string]time.Time
-	lastListUpd time.Time
-	lastDDNSSyn time.Time
-	lastMsg     string
-	snap        RuntimeSnapshot
-	syncCh      chan struct{}
+	running      bool
+	startedAt    time.Time
+	lastProbeAt  map[string]time.Time
+	lastListUpd  time.Time
+	lastDDNSSyn  time.Time
+	ddnsInFlight *DDNSManager
+	lastMsg      string
+	snap         RuntimeSnapshot
+	syncCh       chan struct{}
 }
 
 // EngineOption customizes Engine dependencies (for testing or custom DNS providers).
@@ -130,6 +134,26 @@ func (e *Engine) initSubsystems() error {
 		return err
 	}
 	e.ddns = ddnsMgr
+	if e.wgFlows == nil {
+		e.wgFlows = NewWGFlowTracker(e.cfg)
+	} else {
+		e.wgFlows.UpdateConfig(e.cfg, RuntimeSnapshot{})
+	}
+	if e.bandwidth == nil {
+		e.bandwidth = NewBandwidthMonitor(e.cfg)
+	} else {
+		e.bandwidth.UpdateConfig(e.cfg, RuntimeSnapshot{})
+	}
+	var dnsLookup func(string) string
+	if e.dnsRouter != nil {
+		dr := e.dnsRouter
+		dnsLookup = dr.LookupDomainByIP
+	}
+	if e.appMonitor == nil {
+		e.appMonitor = NewAppFlowMonitor(e.cfg, dnsLookup)
+	} else {
+		e.appMonitor.UpdateConfig(e.cfg, RuntimeSnapshot{}, dnsLookup)
+	}
 	return nil
 }
 
@@ -186,6 +210,20 @@ func (e *Engine) startLocked(ctx context.Context) error {
 		ActiveMember: active,
 		ExistDevices: devs,
 	}
+	if e.wgFlows != nil {
+		e.wgFlows.UpdateConfig(e.cfg, e.snap)
+	}
+	if e.bandwidth != nil {
+		e.bandwidth.UpdateConfig(e.cfg, e.snap)
+	}
+	if e.appMonitor != nil {
+		var dnsLookup func(string) string
+		if e.dnsRouter != nil {
+			dr := e.dnsRouter
+			dnsLookup = dr.LookupDomainByIP
+		}
+		e.appMonitor.UpdateConfig(e.cfg, e.snap, dnsLookup)
+	}
 
 	exists, _, err := e.backend.ListNFTTable(ctx, e.cfg.Runtime.NFTTable)
 	if err != nil {
@@ -210,15 +248,27 @@ func (e *Engine) startLocked(ctx context.Context) error {
 	if err := e.router.Reconcile(ctx, e.snap); err != nil {
 		return fmt.Errorf("reconcile policy routes: %w", err)
 	}
-	if err := e.ddns.Reconcile(ctx, ifaces, e.health.Snapshot()); err != nil {
-		e.lastMsg = "started (ddns warning: " + err.Error() + ")"
-	} else if singboxWarn != "" {
+	if singboxWarn != "" {
 		e.lastMsg = "started (sing-box/airport warning: " + singboxWarn + ")"
 	} else {
 		e.lastMsg = "running"
 	}
 
 	e.running = true
+	e.triggerDDNSSyncLocked(ifaces, e.health.Snapshot())
+	if e.cfg.DNSRouter.Enabled && e.dnsRouter != nil && e.cfgPath != "" {
+		go func(dr *DNSRouter) {
+			wctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+			defer cancel()
+			dr.WarmupPolicies(wctx)
+		}(e.dnsRouter)
+	}
+	if e.wgFlows != nil {
+		e.wgFlows.Start()
+	}
+	if e.bandwidth != nil {
+		e.bandwidth.Start()
+	}
 	_ = e.tryReleaseBootGuardLocked(ctx)
 	_ = e.writeStatusLocked()
 	return nil
@@ -237,6 +287,12 @@ func (e *Engine) stopLocked(ctx context.Context, armBootGuard bool) error {
 		if err := e.bootGuard.Arm(ctx); err != nil {
 			return fmt.Errorf("arm shutdown guard before teardown: %w", err)
 		}
+	}
+	if e.wgFlows != nil {
+		e.wgFlows.Stop()
+	}
+	if e.bandwidth != nil {
+		e.bandwidth.Stop()
 	}
 	if e.dnsRouter != nil {
 		e.dnsRouter.Stop()
@@ -318,6 +374,20 @@ func (e *Engine) reconcileLocked(ctx context.Context, forceProbe bool) error {
 		ActiveMember: active,
 		ExistDevices: devs,
 	}
+	if e.wgFlows != nil {
+		e.wgFlows.UpdateConfig(e.cfg, e.snap)
+	}
+	if e.bandwidth != nil {
+		e.bandwidth.UpdateConfig(e.cfg, e.snap)
+	}
+	if e.appMonitor != nil {
+		var dnsLookup func(string) string
+		if e.dnsRouter != nil {
+			dr := e.dnsRouter
+			dnsLookup = dr.LookupDomainByIP
+		}
+		e.appMonitor.UpdateConfig(e.cfg, e.snap, dnsLookup)
+	}
 
 	exists, _, err := e.backend.ListNFTTable(ctx, e.cfg.Runtime.NFTTable)
 	if err != nil {
@@ -342,13 +412,10 @@ func (e *Engine) reconcileLocked(ctx context.Context, forceProbe bool) error {
 	if err := e.router.Reconcile(ctx, e.snap); err != nil {
 		return err
 	}
-	if !e.cfg.DDNS.Enabled || now.Sub(e.lastDDNSSyn) >= time.Duration(e.cfg.DDNS.SyncIntervalSeconds)*time.Second {
-		if err := e.ddns.Reconcile(ctx, ifaces, e.health.Snapshot()); err != nil {
-			e.lastMsg = "reconciled (ddns error: " + err.Error() + ")"
-		} else {
-			e.lastMsg = "running"
-		}
-		e.lastDDNSSyn = now
+	if e.cfg.DDNS.Enabled && now.Sub(e.lastDDNSSyn) >= time.Duration(e.cfg.DDNS.SyncIntervalSeconds)*time.Second {
+		e.triggerDDNSSyncLocked(ifaces, e.health.Snapshot())
+	} else if !e.cfg.DDNS.Enabled && strings.Contains(e.lastMsg, "ddns") {
+		e.lastMsg = "running"
 	}
 	_ = e.tryReleaseBootGuardLocked(ctx)
 	_ = e.writeStatusLocked()
@@ -433,6 +500,9 @@ func (e *Engine) UpdateLists(ctx context.Context) (ListUpdateResult, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if err == nil {
+		if e.dnsRouter != nil {
+			e.dnsRouter.ReloadCNPrefixes()
+		}
 		e.lastListUpd = time.Now()
 		e.lastMsg = "lists updated"
 	} else {
@@ -443,18 +513,307 @@ func (e *Engine) UpdateLists(ctx context.Context) (ListUpdateResult, error) {
 	return res, err
 }
 
-// SyncDDNS immediately reconciles DDNS records with current interface IPs and health.
+// SyncDDNS immediately reconciles DDNS records with current interface IPs and health
+// without holding e.mu across network calls.
 func (e *Engine) SyncDDNS(ctx context.Context) error {
 	e.mu.Lock()
-	defer e.mu.Unlock()
-	ifaces, _, err := e.discoverInterfaces(ctx)
+	mgr := e.ddns
+	health := e.health
+	backend := e.backend
+	var egresses []Egress
+	if e.cfg != nil {
+		egresses = slices.Clone(e.cfg.Egresses)
+	}
+	e.mu.Unlock()
+	if mgr == nil || backend == nil {
+		return nil
+	}
+	ifaces, _, err := discoverInterfacesFor(ctx, backend, egresses)
 	if err != nil {
 		return err
 	}
-	err = e.ddns.Reconcile(ctx, ifaces, e.health.Snapshot())
-	e.lastDDNSSyn = time.Now()
-	_ = e.writeStatusLocked()
+	var healthSnap map[string]EgressHealth
+	if health != nil {
+		healthSnap = health.Snapshot()
+	}
+	err = mgr.Reconcile(ctx, ifaces, healthSnap)
+
+	e.mu.Lock()
+	if e.ddns == mgr {
+		e.lastDDNSSyn = time.Now()
+		if err != nil {
+			e.lastMsg = "reconciled (ddns error: " + err.Error() + ")"
+		} else if strings.Contains(e.lastMsg, "ddns") {
+			e.lastMsg = "running"
+		}
+		_ = e.writeStatusLocked()
+	}
+	e.mu.Unlock()
 	return err
+}
+
+func (e *Engine) triggerDDNSSyncLocked(ifaces map[string]InterfaceInfo, health map[string]EgressHealth) {
+	if e.cfg == nil || !e.cfg.DDNS.Enabled || e.ddns == nil || e.ddnsInFlight == e.ddns {
+		return
+	}
+	mgr := e.ddns
+	e.ddnsInFlight = mgr
+	e.lastDDNSSyn = time.Now()
+	ifacesCopy := cloneInterfaceMap(ifaces)
+	healthCopy := cloneHealthMap(health)
+
+	go func() {
+		dctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		err := mgr.Reconcile(dctx, ifacesCopy, healthCopy)
+
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		if e.ddnsInFlight == mgr {
+			e.ddnsInFlight = nil
+		}
+		if e.running && e.ddns == mgr {
+			if err != nil {
+				e.lastMsg = "reconciled (ddns error: " + err.Error() + ")"
+			} else if strings.Contains(e.lastMsg, "ddns") {
+				e.lastMsg = "running"
+			}
+			e.lastDDNSSyn = time.Now()
+			_ = e.writeStatusLocked()
+		}
+	}()
+}
+
+func cloneInterfaceMap(src map[string]InterfaceInfo) map[string]InterfaceInfo {
+	out := make(map[string]InterfaceInfo, len(src))
+	for k, v := range src {
+		v.IPv4Addrs = slices.Clone(v.IPv4Addrs)
+		out[k] = v
+	}
+	return out
+}
+
+func cloneHealthMap(src map[string]EgressHealth) map[string]EgressHealth {
+	out := make(map[string]EgressHealth, len(src))
+	for k, v := range src {
+		out[k] = v
+	}
+	return out
+}
+
+// DDNSConfigView returns the current DDNS configuration with credentials masked
+// plus the list of available egresses for building carrier-line bindings in the UI.
+func (e *Engine) DDNSConfigView() DDNSConfigView {
+	e.mu.Lock()
+	cfg := e.cfg
+	var ifaces map[string]InterfaceInfo
+	if len(e.snap.Interfaces) > 0 {
+		ifaces = make(map[string]InterfaceInfo, len(e.snap.Interfaces))
+		for k, v := range e.snap.Interfaces {
+			ifaces[k] = v
+		}
+	}
+	e.mu.Unlock()
+
+	view := DDNSConfigView{
+		Provider:            "alidns",
+		TTL:                 600,
+		SyncIntervalSeconds: 30,
+		Records:             []DDNSRecord{},
+		AvailableEgresses:   []DDNSEgressOption{},
+	}
+	if cfg == nil {
+		return view
+	}
+
+	view.Enabled = cfg.DDNS.Enabled
+	if cfg.DDNS.Provider != "" {
+		view.Provider = cfg.DDNS.Provider
+	}
+	view.Domain = cfg.DDNS.Domain
+	if cfg.DDNS.TTL > 0 {
+		view.TTL = cfg.DDNS.TTL
+	}
+	if cfg.DDNS.SyncIntervalSeconds > 0 {
+		view.SyncIntervalSeconds = cfg.DDNS.SyncIntervalSeconds
+	}
+	view.AccessKeyIDRef = cfg.DDNS.AccessKeyIDRef
+	view.AccessKeySecretRef = cfg.DDNS.AccessKeySecretRef
+
+	if cfg.DDNS.AccessKeyIDRef != "" {
+		if val, err := resolveSecretRef(cfg.DDNS.AccessKeyIDRef); err == nil {
+			view.AccessKeyIDSet = true
+			view.AccessKeyIDHint = maskSecret(val, true)
+		}
+	}
+	if cfg.DDNS.AccessKeySecretRef != "" {
+		if val, err := resolveSecretRef(cfg.DDNS.AccessKeySecretRef); err == nil {
+			view.AccessKeySecretSet = true
+			view.AccessKeySecretHint = maskSecret(val, false)
+		}
+	}
+
+	for _, r := range cfg.DDNS.Records {
+		view.Records = append(view.Records, DDNSRecord{
+			RR:               r.RR,
+			Line:             r.Line,
+			Egress:           r.Egress,
+			FallbackEgresses: slices.Clone(r.FallbackEgresses),
+		})
+	}
+	for _, eg := range cfg.Egresses {
+		var ip string
+		if info, ok := ifaces[eg.ID]; ok {
+			ip = info.PrimaryIPv4()
+		}
+		view.AvailableEgresses = append(view.AvailableEgresses, DDNSEgressOption{
+			ID:        eg.ID,
+			Interface: eg.Interface,
+			Device:    eg.Device,
+			Type:      eg.Type,
+			DDNSLine:  eg.DDNSLine,
+			IP:        ip,
+		})
+	}
+	return view
+}
+
+// SaveDDNSConfig validates and persists DDNS settings (writing any pasted credentials to
+// 0600 files under a 0700 secrets directory), hot-swaps the DDNS manager without disrupting
+// data-plane routes/nftables, and optionally triggers an immediate sync.
+func (e *Engine) SaveDDNSConfig(ctx context.Context, upd DDNSConfigUpdate) (DDNSConfigView, EngineStatus, string, error) {
+	e.mu.Lock()
+	cfg := e.cfg
+	cfgPath := e.cfgPath
+	ddnsCustom := e.ddnsCustom
+	e.mu.Unlock()
+
+	if cfg == nil {
+		return DDNSConfigView{}, EngineStatus{}, "", fmt.Errorf("engine config is not initialized")
+	}
+
+	provider := strings.TrimSpace(upd.Provider)
+	if provider == "" {
+		provider = "alidns"
+	}
+	domain := strings.TrimSpace(upd.Domain)
+	ttl := upd.TTL
+	if ttl <= 0 {
+		ttl = 600
+	}
+	syncInterval := upd.SyncIntervalSeconds
+	if syncInterval <= 0 {
+		syncInterval = 30
+	}
+	ak := strings.TrimSpace(upd.AccessKeyID)
+	sk := strings.TrimSpace(upd.AccessKeySecret)
+
+	records := make([]DDNSRecord, 0, len(upd.Records))
+	for _, r := range upd.Records {
+		rr := strings.TrimSpace(r.RR)
+		line := strings.TrimSpace(r.Line)
+		egress := strings.TrimSpace(r.Egress)
+		var fbs []string
+		seenFB := map[string]bool{}
+		for _, fb := range r.FallbackEgresses {
+			fb = strings.TrimSpace(fb)
+			if fb == "" || fb == egress || seenFB[fb] {
+				continue
+			}
+			seenFB[fb] = true
+			fbs = append(fbs, fb)
+		}
+		records = append(records, DDNSRecord{
+			RR:               rr,
+			Line:             line,
+			Egress:           egress,
+			FallbackEgresses: fbs,
+		})
+	}
+
+	secretsDir := "/etc/sdwan-unified/secrets"
+	if cfgPath != "" {
+		secretsDir = filepath.Join(filepath.Dir(cfgPath), "secrets")
+	} else if cfg.Runtime.StateDir != "" {
+		secretsDir = filepath.Join(cfg.Runtime.StateDir, "secrets")
+	}
+
+	nextDDNS := DDNSConfig{
+		Enabled:             upd.Enabled,
+		Provider:            provider,
+		Domain:              domain,
+		TTL:                 ttl,
+		SyncIntervalSeconds: syncInterval,
+		Endpoint:            cfg.DDNS.Endpoint,
+		AccessKeyIDRef:      cfg.DDNS.AccessKeyIDRef,
+		AccessKeySecretRef:  cfg.DDNS.AccessKeySecretRef,
+		Records:             records,
+	}
+	if ak != "" {
+		nextDDNS.AccessKeyIDRef = "file://" + filepath.Join(secretsDir, "alidns_access_key_id")
+	}
+	if sk != "" {
+		nextDDNS.AccessKeySecretRef = "file://" + filepath.Join(secretsDir, "alidns_access_key_secret")
+	}
+
+	rawYAML, err := e.ReadConfigYAML()
+	if err != nil {
+		return DDNSConfigView{}, EngineStatus{}, "", fmt.Errorf("read current config: %w", err)
+	}
+	patchedYAML, err := patchDDNSInYAML(rawYAML, nextDDNS)
+	if err != nil {
+		return DDNSConfigView{}, EngineStatus{}, "", err
+	}
+	nextCfg, err := ParseYAML(patchedYAML)
+	if err != nil {
+		return DDNSConfigView{}, EngineStatus{}, "", err
+	}
+
+	if ak != "" || sk != "" {
+		if err := os.MkdirAll(secretsDir, 0700); err != nil {
+			return DDNSConfigView{}, EngineStatus{}, "", fmt.Errorf("create secrets dir: %w", err)
+		}
+		_ = os.Chmod(secretsDir, 0700)
+		if ak != "" {
+			akPath := filepath.Join(secretsDir, "alidns_access_key_id")
+			if err := atomicWriteFile(akPath, []byte(ak+"\n"), 0600); err != nil {
+				return DDNSConfigView{}, EngineStatus{}, "", fmt.Errorf("write access_key_id secret: %w", err)
+			}
+		}
+		if sk != "" {
+			skPath := filepath.Join(secretsDir, "alidns_access_key_secret")
+			if err := atomicWriteFile(skPath, []byte(sk+"\n"), 0600); err != nil {
+				return DDNSConfigView{}, EngineStatus{}, "", fmt.Errorf("write access_key_secret secret: %w", err)
+			}
+		}
+	}
+
+	nextMgr, err := NewDDNSManager(nextCfg, ddnsCustom)
+	if err != nil {
+		return DDNSConfigView{}, EngineStatus{}, "", err
+	}
+
+	if cfgPath != "" {
+		if err := atomicWriteFile(cfgPath, patchedYAML, 0644); err != nil {
+			return DDNSConfigView{}, EngineStatus{}, "", fmt.Errorf("write config: %w", err)
+		}
+	}
+
+	e.mu.Lock()
+	e.cfg.DDNS = nextCfg.DDNS
+	e.ddns = nextMgr
+	e.lastDDNSSyn = time.Time{}
+	e.lastMsg = "ddns config updated"
+	_ = e.writeStatusLocked()
+	e.mu.Unlock()
+
+	var syncErr string
+	if upd.SyncNow && nextCfg.DDNS.Enabled {
+		if err := e.SyncDDNS(ctx); err != nil {
+			syncErr = err.Error()
+		}
+	}
+	return e.DDNSConfigView(), e.Status(), syncErr, nil
 }
 
 // ReloadConfig validates a new YAML configuration and applies it atomically.
@@ -466,6 +825,12 @@ func (e *Engine) ReloadConfig(ctx context.Context, rawYAML []byte) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	wasRunning := e.running
+	if e.wgFlows != nil {
+		e.wgFlows.Stop()
+	}
+	if e.bandwidth != nil {
+		e.bandwidth.Stop()
+	}
 	if e.dnsRouter != nil {
 		e.dnsRouter.Stop()
 	}
@@ -604,6 +969,71 @@ func (e *Engine) SingBoxStatus() map[string]any {
 	return st
 }
 
+// WGFlows returns metered WireGuard usage, top IP rankings, and per-flow records.
+func (e *Engine) WGFlows(filter WGFlowFilter) WGFlowSnapshot {
+	e.mu.Lock()
+	wt := e.wgFlows
+	e.mu.Unlock()
+	if wt == nil {
+		return WGFlowSnapshot{
+			Mode:       "idle",
+			Egresses:   []WGEgressUsage{},
+			TopSources: []WGIPRank{},
+			TopDests:   []WGIPRank{},
+			Flows:      []WGFlowRecord{},
+		}
+	}
+	return wt.Snapshot(filter)
+}
+
+// ClearWGFlows clears recorded WireGuard flow history and optionally resets metered counters.
+func (e *Engine) ClearWGFlows(resetUsage bool, egressID string) WGFlowSnapshot {
+	e.mu.Lock()
+	wt := e.wgFlows
+	e.mu.Unlock()
+	if wt == nil {
+		return WGFlowSnapshot{
+			Mode:       "idle",
+			Egresses:   []WGEgressUsage{},
+			TopSources: []WGIPRank{},
+			TopDests:   []WGIPRank{},
+			Flows:      []WGFlowRecord{},
+		}
+	}
+	return wt.Clear(resetUsage, egressID)
+}
+
+// BandwidthSnapshot returns real-time and recent per-egress interface throughput from /proc/net/dev.
+func (e *Engine) BandwidthSnapshot() BandwidthSnapshot {
+	e.mu.Lock()
+	bm := e.bandwidth
+	e.mu.Unlock()
+	if bm == nil {
+		return BandwidthSnapshot{
+			IntervalSec:  int(bandwidthSampleInterval.Seconds()),
+			WindowPoints: bandwidthMaxPoints,
+			Egresses:     []BandwidthEgressSummary{},
+			Points:       []BandwidthPoint{},
+		}
+	}
+	return bm.Snapshot()
+}
+
+// AppMonitor returns active client/application visibility built from DNS cache + conntrack.
+func (e *Engine) AppMonitor(filter AppMonitorFilter) AppMonitorSnapshot {
+	e.mu.Lock()
+	am := e.appMonitor
+	e.mu.Unlock()
+	if am == nil {
+		return AppMonitorSnapshot{
+			TopApps:    []AppRankEntry{},
+			TopClients: []ClientRankEntry{},
+			Flows:      []AppFlowItem{},
+		}
+	}
+	return am.Snapshot(filter)
+}
+
 // ReloadFromDisk reads e.cfgPath and reloads the engine.
 func (e *Engine) ReloadFromDisk(ctx context.Context) error {
 	if e.cfgPath == "" {
@@ -614,6 +1044,40 @@ func (e *Engine) ReloadFromDisk(ctx context.Context) error {
 		return err
 	}
 	return e.ReloadConfig(ctx, b)
+}
+
+// ReadConfigYAML returns the raw YAML configuration from disk (or marshals the live config if no path is set).
+func (e *Engine) ReadConfigYAML() ([]byte, error) {
+	if e.cfgPath != "" {
+		if b, err := os.ReadFile(e.cfgPath); err == nil {
+			return b, nil
+		}
+	}
+	e.mu.Lock()
+	cfg := e.cfg
+	e.mu.Unlock()
+	if cfg == nil {
+		return nil, fmt.Errorf("no active config")
+	}
+	return cfg.MarshalYAML()
+}
+
+// SaveAndReloadConfig validates rawYAML, persists it atomically to e.cfgPath (when set), and hot-reloads the engine.
+func (e *Engine) SaveAndReloadConfig(ctx context.Context, rawYAML []byte) error {
+	if _, err := ParseYAML(rawYAML); err != nil {
+		return err
+	}
+	if e.cfgPath != "" {
+		tmpPath := e.cfgPath + ".tmp"
+		if err := os.WriteFile(tmpPath, rawYAML, 0644); err != nil {
+			return fmt.Errorf("write temp config: %w", err)
+		}
+		if err := os.Rename(tmpPath, e.cfgPath); err != nil {
+			_ = os.Remove(tmpPath)
+			return fmt.Errorf("commit config: %w", err)
+		}
+	}
+	return e.ReloadConfig(ctx, rawYAML)
 }
 
 // BootReady verifies that required carrier sets and primary group routes are ready.
@@ -742,13 +1206,17 @@ func (e *Engine) writeStatusLocked() error {
 }
 
 func (e *Engine) discoverInterfaces(ctx context.Context) (map[string]InterfaceInfo, map[string]bool, error) {
-	devs, err := e.backend.ExistingDevices(ctx)
+	return discoverInterfacesFor(ctx, e.backend, e.cfg.Egresses)
+}
+
+func discoverInterfacesFor(ctx context.Context, backend NetBackend, egresses []Egress) (map[string]InterfaceInfo, map[string]bool, error) {
+	devs, err := backend.ExistingDevices(ctx)
 	if err != nil {
 		devs = map[string]bool{}
 	}
-	out := make(map[string]InterfaceInfo, len(e.cfg.Egresses))
-	for _, eg := range e.cfg.Egresses {
-		info, err := e.backend.ResolveInterface(ctx, eg.Interface, eg.Device)
+	out := make(map[string]InterfaceInfo, len(egresses))
+	for _, eg := range egresses {
+		info, err := backend.ResolveInterface(ctx, eg.Interface, eg.Device)
 		if err != nil {
 			info = InterfaceInfo{Logical: eg.Interface, Device: eg.Device, Up: false}
 		}
