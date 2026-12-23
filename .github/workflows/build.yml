@@ -34,20 +34,35 @@ env:
   TZ: Asia/Shanghai
 
 jobs:
+  select:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.set-matrix.outputs.matrix }}
+    steps:
+      - name: Select target device matrix
+        id: set-matrix
+        run: |
+          target="${{ github.event_name == 'workflow_dispatch' && inputs.target_device || 'all' }}"
+          case "$target" in
+            qnap_301w)
+              matrix='{"include":[{"device":"qnap_301w","subtarget":"ipq807x","artifact_prefix":"QapleWrt-qnap_301w-nss","overlay_file":"configs/qnap_301w_nss.overlay"}]}'
+              ;;
+            jdcloud_re-ss-01)
+              matrix='{"include":[{"device":"jdcloud_re-ss-01","subtarget":"ipq60xx","artifact_prefix":"QapleWrt-jdcloud_re-ss-01-nss","overlay_file":"configs/jdcloud_re-ss-01_nss.overlay"}]}'
+              ;;
+            *)
+              matrix='{"include":[{"device":"qnap_301w","subtarget":"ipq807x","artifact_prefix":"QapleWrt-qnap_301w-nss","overlay_file":"configs/qnap_301w_nss.overlay"},{"device":"jdcloud_re-ss-01","subtarget":"ipq60xx","artifact_prefix":"QapleWrt-jdcloud_re-ss-01-nss","overlay_file":"configs/jdcloud_re-ss-01_nss.overlay"}]}'
+              ;;
+          esac
+          echo "matrix=${matrix}" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: select
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - device: qnap_301w
-            subtarget: ipq807x
-            artifact_prefix: QapleWrt-qnap_301w-nss
-          - device: jdcloud_re-ss-01
-            subtarget: ipq60xx
-            artifact_prefix: QapleWrt-jdcloud_re-ss-01-nss
-    if: github.event_name != 'workflow_dispatch' || inputs.target_device == 'all' || inputs.target_device == matrix.device
+      matrix: ${{ fromJSON(needs.select.outputs.matrix) }}
 
     steps:
       - name: Checkout QapleWrt repository
@@ -105,7 +120,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: openwrt/dl
-          key: qaplewrt-dl-${{ env.OPENWRT_COMMIT }}-${{ matrix.device }}-${{ hashFiles(format('configs/{0}_nss.overlay', matrix.device)) }}
+          key: qaplewrt-dl-${{ env.OPENWRT_COMMIT }}-${{ matrix.device }}-${{ hashFiles(matrix.overlay_file) }}
           restore-keys: |
             qaplewrt-dl-${{ env.OPENWRT_COMMIT }}-${{ matrix.device }}-
             qaplewrt-dl-${{ env.OPENWRT_COMMIT }}-
