@@ -116,6 +116,12 @@ assert_symbol "CONFIG_PACKAGE_iputils-arping"
 if [ "$TARGET_DEVICE" = "jdcloud_re-ss-01" ]; then
   assert_symbol "CONFIG_PACKAGE_picocom"
   assert_symbol "CONFIG_PACKAGE_ath11k-firmware-ipq6018"
+  for forbidden in CONFIG_ATH11K_NSS_MESH_SUPPORT CONFIG_PACKAGE_kmod-qca-nss-drv-wifi-meshmgr; do
+    if grep -q "^${forbidden}=y$" "$TARGET_CONFIG"; then
+      echo "ERROR: forbidden symbol ${forbidden}=y remained enabled after defconfig!" >&2
+      exit 1
+    fi
+  done
 fi
 
 echo "Prepared QapleWrt (${TARGET_DEVICE}) .config and files/ successfully."
